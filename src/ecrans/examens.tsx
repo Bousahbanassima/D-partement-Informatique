@@ -48,7 +48,7 @@ function MesExamens() {
 export function MesNotes() {
   return <><Entete titre="Mes notes" /><Avis>Seules les notes validées apparaissent ici. Les relevés officiels sont délivrés à partir de la plateforme nationale PROGRES.</Avis><Charge r={useApi('/moi/notes')}>{(d) => {
     const parSem = Map.groupBy(d.notes as Donnee[], (n) => n.semestre as string);
-    return parSem.size ? <div className="grid gap-4">{[...parSem].map(([s, l]) => <Bloc key={s} titre={s} serre><Table vide="" lignes={l} colonnes={[['Module', (n) => n.module], ['Évaluation', (n) => <Badge code={n.type} />], ['Date', (n) => date(n.date)], ['Poids', (n) => nombre(n.poids), 'nombre'], ['Note sur 20', (n) => (n.absent ? <span className="inline-flex gap-1"><Badge code="absent" /><Badge code={n.justification} /></span> : nombre(n.valeur)), 'nombre']]} /></Bloc>)}</div> : <div className="bloc"><Table vide="Aucune note publiée." lignes={[]} colonnes={[]} /></div>;
+    return parSem.size ? <div className="grid gap-4">{[...parSem].map(([s, l]) => <Bloc key={s} titre={s} serre><Table vide="" lignes={l} colonnes={[['Module', (n) => n.module], ['Note sur 20', (n) => (n.absent ? <span className="inline-flex gap-1"><Badge code="absent" /><Badge code={n.justification} /></span> : nombre(n.valeur)), 'nombre'], ['Évaluation', (n) => <Badge code={n.type} />], ['Date', (n) => date(n.date)], ['Poids', (n) => nombre(n.poids), 'nombre']]} /></Bloc>)}</div> : <div className="bloc"><Table vide="Aucune note publiée." lignes={[]} colonnes={[]} /></div>;
   }}</Charge></>;
 }
 

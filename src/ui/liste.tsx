@@ -17,7 +17,7 @@ export function valeur(l: Donnee, c: Donnee): ReactNode {
     case 'nombre': return nombre(v);
     case 'bool': return v ? 'Oui' : 'Non';
     case 'badge': return <Badge code={v} />;
-    default: return /^\d\d:\d\d:\d\d$/.test(v) ? v.slice(0, 5) : v;
+    default: return /^[A-Z]{2,5}-?\d{2,}[\w-]*$/.test(v) ? <span className="whitespace-nowrap">{v}</span> : /^\d\d:\d\d:\d\d$/.test(v) ? v.slice(0, 5) : v;
   }
 }
 function FiltreChoix({ f, q, changer }: { f: Filtre; q: Record<string, string>; changer: (v: string) => void }) {

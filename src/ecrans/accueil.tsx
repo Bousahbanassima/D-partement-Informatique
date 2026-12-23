@@ -68,7 +68,7 @@ export function TableauDeBord() {
                 </div>
               </>}
             </div>
-            <div className="grid min-w-0 content-start gap-4">
+            <div className="grid min-w-0 content-start gap-4 max-xl:order-first">
               <Bloc titre="À traiter" serre>{taches.length ? <ul>{taches.map((t) => <li key={t.cle} className="border-b border-trait/70 last:border-0"><Link href={t.lien} className="flex items-center gap-3 px-4 py-2.5 hover:bg-bleu-pale"><span className="min-w-8 text-right text-[1.15rem] font-semibold">{nombre(t.valeur)}</span><span className="flex-1">{t.titre}</span><ArrowRight size={16} className="text-gris" aria-hidden /></Link></li>)}</ul> : <Vide>Rien n’attend votre action.</Vide>}</Bloc>
               <Bloc titre="Dernières notifications" serre actions={<Link href="/notifications" className="lien">Tout voir</Link>}><ListeAvis lignes={d.avis} /></Bloc>
               {peut('rapports.consulter') && <Link href="/rapports" className="lien">Rapports détaillés et exports</Link>}

@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlarmClock, Bell, BookOpen, Building2, CalendarDays, ChartColumn, ClipboardCheck, ClipboardList, FileText, FolderLock, Gauge, GraduationCap, History, KeyRound, LogOut, Mail, Menu, ScrollText, Search, Settings, ShieldCheck, UserRound, UserRoundX, Users, UsersRound, X, type LucideIcon } from 'lucide-react';
+import { AlarmClock, Bell, BookOpen, Building2, CalendarDays, ChartColumn, ClipboardCheck, ClipboardList, FileText, FolderLock, Gauge, GraduationCap, History, IdCard, KeyRound, LogOut, Mail, Menu, ScrollText, Search, Settings, ShieldCheck, UserRound, UserRoundX, Users, UsersRound, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '@/server/noyau/permissions';
 import { appel, useApi, type Donnee } from './api';
@@ -18,7 +18,7 @@ const MENU: [string, Entree[]][] = [
     ['/examens', 'Examens et notes', ScrollText, ['examens.consulter', 'examens.consulter_siennes']], ['/pfe', 'PFE et soutenances', GraduationCap, ['pfe.consulter', 'pfe.consulter_siens']],
   ]],
   ['Département', [
-    ['/etudiants', 'Étudiants', Users, ['etudiants.consulter', 'etudiants.consulter_siens']], ['/enseignants', 'Enseignants et charges', UserRound, ['enseignants.consulter']],
+    ['/etudiants', 'Étudiants', Users, ['etudiants.consulter', 'etudiants.consulter_siens']], ['/enseignants', 'Enseignants et charges', IdCard, ['enseignants.consulter']],
     ['/reunions', 'Réunions', UsersRound, ['reunions.consulter']], ['/referentiels', 'Référentiels', BookOpen, ['referentiels.modifier']],
   ]],
   ['Secrétariat', [
@@ -38,12 +38,13 @@ function Navigation({ fermer }: { fermer: () => void }) {
   const { u, peut, portail } = useSession(), ici = usePathname();
   const menu = u.roles.includes('etudiant') ? MENU_ETUDIANT : MENU;
   return (
-    <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto px-2 pb-6">
+    <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto px-2 pb-6 [scrollbar-color:#4b6b95_transparent] [scrollbar-width:thin]">
       {menu.map(([groupe, entrees]) => {
         const l = entrees.filter(([, , , d]) => d === true || peut(...d));
+        if (groupe === 'Enseignement' && u.enseignantId) l.push([`/enseignants/${u.enseignantId}`, 'Ma charge', UserRound, true]);
         return !!l.length && <div key={groupe} className="mt-3">
           {groupe && <div className="px-2.5 pt-1 pb-1 text-[0.84rem] text-[#9fb6d3]">{groupe}</div>}
-          {l.map(([chemin, titre, I]) => { const actif = chemin === '/' ? ici === '/' : ici === chemin || ici.startsWith(chemin + '/'); return <Link key={chemin} href={chemin} onClick={fermer} aria-current={actif ? 'page' : undefined} className={`flex items-center gap-2.5 rounded px-2.5 py-1.5 outline-offset-0 focus-visible:outline-white ${actif ? 'bg-white font-medium text-marine' : 'text-[#dbe6f3] hover:bg-marine-2'}`}><I size={17} aria-hidden />{titre}</Link>; })}
+          {l.map(([chemin, titre, I]) => { const actif = chemin === '/' ? ici === '/' : ici === chemin || (ici.startsWith(chemin + '/') && ici !== `/enseignants/${u.enseignantId}`); return <Link key={chemin} href={chemin} onClick={fermer} aria-current={actif ? 'page' : undefined} className={`flex items-center gap-2.5 rounded px-2.5 py-1.5 outline-offset-0 focus-visible:outline-white ${actif ? 'bg-white font-medium text-marine' : 'text-[#dbe6f3] hover:bg-marine-2'}`}><I size={17} aria-hidden />{titre}</Link>; })}
         </div>;
       })}
       {u.etudiantId && portail && <a href={portail} target="_blank" rel="noreferrer" className="mt-3 flex items-center gap-2.5 rounded px-2.5 py-1.5 text-[#dbe6f3] hover:bg-marine-2"><Building2 size={17} aria-hidden />Portail étudiant</a>}
@@ -82,9 +83,9 @@ export function Cadre({ children }: { children: ReactNode }) {
     <Session value={{ u, portail: d.portail }}>
       <FournisseurActions>
         <a href="#contenu" className="sr-only z-50 bg-white p-2 focus:not-sr-only focus:absolute">Aller au contenu</a>
-        <div className="min-h-dvh lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+        <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
           {menu && <button type="button" aria-label="Fermer le menu" className="fixed inset-0 z-30 bg-encre/40 lg:hidden" onClick={() => setMenu(false)} />}
-          <aside className={`sans-impression fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-marine text-white lg:sticky lg:top-0 lg:h-dvh lg:w-auto lg:visible lg:translate-x-0 ${menu ? '' : 'invisible -translate-x-full'}`}>
+          <aside className={`sans-impression fixed inset-y-0 left-0 z-40 flex w-68 flex-col bg-marine text-white lg:sticky lg:top-0 lg:h-dvh lg:w-auto lg:visible lg:translate-x-0 ${menu ? '' : 'invisible -translate-x-full'}`}>
             <div className="flex items-center justify-between px-4 pt-4 pb-1"><Link href="/" className="focus-visible:outline-white"><span className="block text-[1.2rem] font-semibold">InfoDept</span><span className="block text-[0.84rem] text-[#b9cce2]">Département d’Informatique, UHBC</span></Link><button type="button" className="lg:hidden" aria-label="Fermer le menu" onClick={() => setMenu(false)}><X size={20} /></button></div>
             <Navigation fermer={() => setMenu(false)} />
           </aside>

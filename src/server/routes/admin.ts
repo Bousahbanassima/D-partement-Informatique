@@ -22,9 +22,9 @@ definir('audit', {
   titre: "Journal d'audit", perm: ['audit.consulter'], tri: 'id', sens: 'desc', date: 'le', recherche: ['auteur', 'action', 'entite', 'entite_id'], filtres: ['action', 'entite'],
   colonnes: cols('id', 'le:moment:Date', 'auteur::Auteur', 'action::Action', 'entite::Objet', 'entite_id::Référence', 'ip::Adresse', 'apercu::Détails'),
   // Une action confidentielle reste tracée, mais son contenu est masqué aux profils sans accès aux dossiers.
-  base: (u) => sql`select a.id, a.le, coalesce(u.nom || ' ' || u.prenom, 'Système') as auteur, a.action, a.entite, a.ip,
+  base: (u) => sql`select a.id, a.le, coalesce(u.nom || ' ' || u.prenom, 'Système') as auteur, replace(a.action, '_', ' ') as action, replace(a.entite, '_', ' ') as entite, a.ip,
     case when a.confidentiel and not ${u.permissions.includes('discipline.consulter')} then null else a.entite_id end as entite_id,
-    case when a.confidentiel and not ${u.permissions.includes('discipline.consulter')} then 'Contenu confidentiel' else left(a.details::text, 300) end as apercu
+    case when a.confidentiel and not ${u.permissions.includes('discipline.consulter')} then 'Contenu confidentiel' else left(regexp_replace(replace(a.details::text, 'null', 'vide'), '[{}"]', '', 'g'), 300) end as apercu
     from audit a left join utilisateurs u on u.id = a.utilisateur_id`,
 });
 

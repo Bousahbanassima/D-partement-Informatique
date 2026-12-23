@@ -2,6 +2,7 @@
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Archive, Pencil, Plus, Upload } from 'lucide-react';
+import { libelle } from '@/partage/libelles';
 import { JOURS } from '@/server/services/edt-regles';
 import { date, heure, moment, nombre, useApi, type Donnee } from '@/ui/api';
 import { Avis, Badge, Bloc, Bouton, Charge, Entete, Fiche, Onglets, Table, useSession } from '@/ui/base';
@@ -62,7 +63,7 @@ export function Etudiant() {
         <div className="grid gap-4 lg:grid-cols-2">
           <Bloc titre="Identité"><Fiche lignes={[['Nom en arabe', [e.nomAr, e.prenomAr].filter(Boolean).join(' ')], ['Naissance', [date(e.dateNaissance), e.lieuNaissance].filter(Boolean).join(', ')], ['Courriel', e.email], ['Téléphone', e.telephone]]} /></Bloc>
           <Bloc titre="Inscriptions" serre><Table vide="Aucune inscription." lignes={e.inscriptions} colonnes={[['Année', (l) => l.annee], ['Promotion', (l) => l.promotion], ['Groupe', (l) => l.groupe], ['Statut', (l) => <Badge code={l.statut} />]]} /></Bloc>
-          <Bloc titre="Absences" serre><Table vide="Aucune absence enregistrée." lignes={e.absences} colonnes={[['Date', (l) => `${date(l.date)} ${heure(l.debut)}`], ['Module', (l) => l.module], ['Type', (l) => l.type], ['Justification', (l) => <Badge code={l.justification} />]]} /></Bloc>
+          <Bloc titre="Absences" serre><Table vide="Aucune absence enregistrée." lignes={e.absences} colonnes={[['Date', (l) => `${date(l.date)} ${heure(l.debut)}`], ['Module', (l) => l.module], ['Type', (l) => libelle(l.type)], ['Justification', (l) => <Badge code={l.justification} />]]} /></Bloc>
           {e.complet && <Bloc titre="Changements de groupe" serre><Table vide="Aucun changement de groupe." lignes={e.mouvements} colonnes={[['Date', (l) => moment(l.le)], ['De', (l) => l.ancien ?? 'Sans groupe'], ['Vers', (l) => l.nouveau ?? 'Sans groupe'], ['Motif', (l) => l.motif], ['Par', (l) => l.par]]} /></Bloc>}
         </div>
       </>

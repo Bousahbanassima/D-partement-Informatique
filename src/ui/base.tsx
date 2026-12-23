@@ -81,7 +81,7 @@ export function Table({ colonnes, lignes, vide }: { colonnes: [string, (l: Donne
   if (!lignes.length) return <Vide>{vide}</Vide>;
   return (
     <table className="table">
-      <thead><tr>{colonnes.map(([t, , c]) => <th key={t} scope="col" className={c}>{t}</th>)}</tr></thead>
+      <thead><tr>{colonnes.map(([t, , c]) => <th key={t} scope="col" className={`${c ?? ''} ${t ? '' : 'w-px'}`}>{t || <span className="sr-only">Actions</span>}</th>)}</tr></thead>
       <tbody>{lignes.map((l, i) => <tr key={l.id ?? i}>{colonnes.map(([t, f, c]) => <td key={t} className={c}><span dir="auto">{f(l)}</span></td>)}</tr>)}</tbody>
     </table>
   );
@@ -98,7 +98,7 @@ export function Onglets({ onglets }: { onglets: { cle: string; titre: string; si
   return (
     <>
       {visibles.length > 1 && (
-        <div role="tablist" className="sans-impression mb-4 flex gap-1 overflow-x-auto border-b border-trait"
+        <div role="tablist" className="sans-impression mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-trait [scrollbar-width:none]"
           onKeyDown={(e) => { const i = visibles.indexOf(actif), n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1; if (visibles[n]) { aller(visibles[n].cle); (e.currentTarget.children[n] as HTMLElement).focus(); } }}>
           {visibles.map((o) => <button key={o.cle} role="tab" type="button" aria-selected={o === actif} tabIndex={o === actif ? 0 : -1} onClick={() => aller(o.cle)} className={`-mb-px border-b-2 px-3 py-2 whitespace-nowrap ${o === actif ? 'border-bleu font-medium text-bleu-fonce' : 'border-transparent text-gris hover:text-encre'}`}>{o.titre}</button>)}
         </div>

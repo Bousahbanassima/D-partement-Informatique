@@ -26,7 +26,7 @@ export function Graphe({ titre, lignes, axe, series, couche, unite = '', export:
                 <CartesianGrid stroke="#e6ebf1" vertical={!!couche} horizontal={!couche} />
                 {couche ? <><XAxis type="number" allowDecimals={false} {...commun} /><YAxis type="category" dataKey="__axe" width={150} tickFormatter={court} {...commun} /></> : <><XAxis dataKey="__axe" tickFormatter={court} {...commun} /><YAxis allowDecimals={false} width={34} {...commun} axisLine={false} /></>}
                 <Tooltip cursor={{ fill: '#eef2f7' }} formatter={(v) => `${nombre(v)}${unite ? ` ${unite}` : ''}`} contentStyle={{ border: '1px solid #d6dde7', borderRadius: 4, color: '#1a2735', fontSize: 13.5 }} itemStyle={{ color: '#1a2735' }} />
-                {series.length > 1 && <Legend iconType="square" iconSize={11} formatter={(t) => <span className="text-encre">{t}</span>} />}
+                {series.length > 1 && <Legend itemSorter={null} iconType="square" iconSize={11} formatter={(t) => <span className="text-encre">{t}</span>} />}
                 {series.map(([k, t], i) => <Bar key={k} dataKey={k} name={t} fill={COULEURS[i]} stackId={series.length > 1 ? 'a' : undefined} maxBarSize={couche ? 16 : 34} stroke="#fff" strokeWidth={series.length > 1 ? 1.5 : 0} radius={series.length === 1 ? (couche ? [0, 3, 3, 0] : [3, 3, 0, 0]) : 0} isAnimationActive={false} />)}
               </BarChart>
             </ResponsiveContainer>
