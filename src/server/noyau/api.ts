@@ -118,5 +118,5 @@ export const zOptionnel = (max = 2000) => z.string().trim().max(max).nullish().t
 export const zDate = z.iso.date('Date attendue au format AAAA-MM-JJ.');
 export const zHeure = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Heure attendue au format HH:MM.');
 export const zId = z.coerce.number().int().positive();
-export const zIdOpt = z.union([z.literal(''), z.null(), z.undefined(), zId]).transform((v) => (typeof v === 'number' ? v : null));
+export const zIdOpt = z.union([z.literal(''), z.null(), zId]).optional().transform((v) => (typeof v === 'number' ? v : null));
 export const zMotif = z.string().trim().min(5, 'Précisez le motif (5 caractères au moins).').max(2000);

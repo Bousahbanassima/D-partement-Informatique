@@ -14,16 +14,16 @@ export const aujourdhui = () => new Intl.DateTimeFormat('fr-CA', { timeZone: 'Af
 export const jourSemaine = (date: string) => (new Date(date + 'T12:00:00Z').getUTCDay() + 1) % 7;
 
 export async function chargerMonde(tx: Tx, semestreId: number): Promise<Monde> {
-  const [seances, salles, groupes, promos, indispos, dernier, jours, maxJour, maxJours] = await Promise.all([
-    lignes(tx, sql`select e.id, e.jour, c.ordre, e.module_id, e.type, e.promotion_id, e.groupe_id, e.enseignant_id, e.salle_id, e.en_ligne from edt e join creneaux c on c.id = e.creneau_id where e.semestre_id = ${semestreId} and e.archive_le is null`),
-    lignes<Salle>(tx, sql`select id, code, type, capacite from salles where archive_le is null`),
-    lignes(tx, sql`with recursive arbre as (select id, id as racine from groupes union all select g.id, a.racine from groupes g join arbre a on g.parent_id = a.id)
-      select g.id, g.code, g.promotion_id, g.parent_id, (select count(*) from inscriptions i join arbre a on a.id = i.groupe_id where a.racine = g.id and i.statut in ('inscrit','redoublant')) as effectif from groupes g where g.archive_le is null`),
-    lignes(tx, sql`select promotion_id, count(*) as effectif from inscriptions where statut in ('inscrit','redoublant') group by 1`),
-    lignes(tx, sql`select i.enseignant_id, i.jour, c.ordre from indisponibilites i join creneaux c on c.id = i.creneau_id`),
-    ligne(tx, sql`select max(ordre) as o from creneaux where archive_le is null`),
-    parametre<number[]>(tx, 'edt.jours_ouverts'), parametre<number>(tx, 'edt.max_seances_jour'), parametre<number>(tx, 'edt.max_jours_enseignant'),
-  ]);
+  const seances = await lignes(tx, sql`select e.id, e.jour, c.ordre, e.module_id, e.type, e.promotion_id, e.groupe_id, e.enseignant_id, e.salle_id, e.en_ligne from edt e join creneaux c on c.id = e.creneau_id where e.semestre_id = ${semestreId} and e.archive_le is null`);
+  const salles = await lignes<Salle>(tx, sql`select id, code, type, capacite from salles where archive_le is null`);
+  const groupes = await lignes(tx, sql`with recursive arbre as (select id, id as racine from groupes union all select g.id, a.racine from groupes g join arbre a on g.parent_id = a.id)
+select g.id, g.code, g.promotion_id, g.parent_id, (select count(*) from inscriptions i join arbre a on a.id = i.groupe_id where a.racine = g.id and i.statut in ('inscrit','redoublant')) as effectif from groupes g where g.archive_le is null`);
+  const promos = await lignes(tx, sql`select promotion_id, count(*) as effectif from inscriptions where statut in ('inscrit','redoublant') group by 1`);
+  const indispos = await lignes(tx, sql`select i.enseignant_id, i.jour, c.ordre from indisponibilites i join creneaux c on c.id = i.creneau_id`);
+  const dernier = await ligne(tx, sql`select max(ordre) as o from creneaux where archive_le is null`);
+  const jours = await parametre<number[]>(tx, 'edt.jours_ouverts');
+  const maxJour = await parametre<number>(tx, 'edt.max_seances_jour');
+  const maxJours = await parametre<number>(tx, 'edt.max_jours_enseignant');
   return {
     seances: seances.map((s): Creneau => ({ id: s.id, jour: s.jour, ordre: s.ordre, moduleId: s.module_id, type: s.type, promotionId: s.promotion_id, groupeId: s.groupe_id, enseignantId: s.enseignant_id, salleId: s.salle_id, enLigne: s.en_ligne })),
     salles: new Map(salles.map((s) => [s.id, s])),

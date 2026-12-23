@@ -7,6 +7,7 @@ import { COOKIE, EMPREINTE_LEURRE, fermerSession, hacher, lireSession, ouvrirSes
 import { journaliser } from '../noyau/audit';
 import { ErreurMetier, invalide } from '../noyau/erreurs';
 import { parametre } from '../noyau/parametres';
+import { documentsVisibles } from './documents';
 
 const ECHECS_MAX = 5;
 const securise = () => (process.env.URL_PUBLIQUE ?? '').startsWith('https://');
@@ -89,7 +90,7 @@ route('get', '/recherche', { perm: 'connecte', resume: 'Recherche globale', q: z
   if (peut(u, 'etudiants.consulter')) await chercher('Étudiant', sql`select nom || ' ' || prenom as titre, matricule as detail, '/etudiants/' || id as lien from etudiants where unaccent(nom || ' ' || prenom || ' ' || nom || ' ' || matricule) ilike unaccent(${m}) and archive_le is null order by nom limit 6`);
   if (peut(u, 'enseignants.consulter')) await chercher('Enseignant', sql`select nom || ' ' || prenom as titre, grade as detail, '/enseignants/' || id as lien from enseignants where unaccent(nom || ' ' || prenom || ' ' || nom) ilike unaccent(${m}) and archive_le is null order by nom limit 5`);
   if (peut(u, 'referentiels.consulter')) await chercher('Module', sql`select intitule as titre, code as detail, '/referentiels?onglet=modules&q=' || code as lien from modules where unaccent(intitule || ' ' || code) ilike unaccent(${m}) and archive_le is null order by intitule limit 5`);
-  if (peut(u, 'documents.consulter')) await chercher('Document', sql`select titre, reference as detail, '/documents/' || id as lien from documents where unaccent(titre || ' ' || reference) ilike unaccent(${m}) and (confidentialite <> 'confidentiel' or ${peut(u, 'documents.confidentiel')}) order by id desc limit 5`);
+  if (peut(u, 'documents.consulter')) await chercher('Document', sql`select titre, reference as detail, '/documents/' || id as lien from documents d where unaccent(titre || ' ' || reference) ilike unaccent(${m}) and ${documentsVisibles(u)} order by id desc limit 5`);
   if (peut(u, 'discipline.consulter')) await chercher('Dossier', sql`select reference as titre, 'Conseil de discipline' as detail, '/discipline/' || id as lien from dossiers where reference ilike ${m} limit 5`);
   return { resultats: r };
 });
