@@ -73,9 +73,9 @@ route('post', '/documents/:id/statut', { perm: 'documents.valider', resume: 'Val
 
 // ─── Téléchargement : l'accès dépend de l'objet auquel le fichier est rattaché ───
 async function droitFichier(tx: Tx, u: Utilisateur, id: string): Promise<{ ok: boolean; confidentiel: boolean }> {
-  const j = await ligne(tx, sql`select etudiant_id from justificatifs where fichier_id = ${id}`);
+  const j = await ligne(tx, sql`select etudiant_id from justificatifs where fichier_id = ${id} or pieces_anterieures @> ${JSON.stringify([{ id }])}::jsonb`);
   if (j) return { ok: j.etudiant_id === u.etudiantId || peut(u, 'justificatifs.consulter'), confidentiel: true };
-  const a = await ligne(tx, sql`select enseignant_id from absences_enseignants where fichier_id = ${id} limit 1`);
+  const a = await ligne(tx, sql`select enseignant_id from absences_enseignants where fichier_id = ${id} or pieces_anterieures @> ${JSON.stringify([{ id }])}::jsonb limit 1`);
   if (a) return { ok: a.enseignant_id === u.enseignantId || peut(u, 'absences_ens.confidentiel'), confidentiel: true };
   const d = await ligne(tx, sql`select d.id, d.etudiant_id, x.communiquee from dossiers d join (
     select dossier_id, communiquee from dossier_pieces where fichier_id = ${id} union all select dossier_id, true from observations_etudiant where fichier_id = ${id} union all select dossier_id, true from recours where fichier_id = ${id}) x on x.dossier_id = d.id`);

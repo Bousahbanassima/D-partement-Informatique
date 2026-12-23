@@ -90,6 +90,15 @@ route('post', '/pfe/:id/statut', { perm: ['pfe.gerer', 'pfe.gerer_tout'], resume
   const suites: Record<string, string[]> = { propose: ['valide', 'refuse'], valide: ['en_cours', 'refuse'], en_cours: ['pret'], pret: ['en_cours'], refuse: ['valide'], soutenu: [] };
   if (!suites[f.statut].includes(corps.statut)) throw conflit("Ce changement d'état n'est pas possible.");
   if (corps.statut === 'refuse' && !corps.motif) throw invalide('Indiquez le motif du refus.');
+  // Retrait de l'autorisation : la soutenance prévue est annulée pour libérer la salle et le jury.
+  const so = f.statut === 'pret' ? await ligne(tx, sql`select id, date, debut, fin from soutenances where pfe_id = ${id}`) : null;
+  if (so) {
+    if (!corps.motif) throw invalide('Une soutenance est planifiée : indiquez le motif de son annulation.');
+    await prevenir(tx, id, 'Soutenance annulée', corps.motif);
+    await tx.delete(s.jurys).where(eq(s.jurys.soutenanceId, so.id));
+    await tx.delete(s.soutenances).where(eq(s.soutenances.id, so.id));
+    await audit('annule', 'soutenance', so.id, { pfe: id, date: so.date, debut: so.debut, fin: so.fin, motif: corps.motif });
+  }
   if (corps.statut === 'en_cours' && !(await ligne(tx, sql`select 1 from pfe_etudiants where pfe_id = ${id}`))) throw conflit('Affectez au moins un étudiant avant de démarrer.');
   await tx.update(s.pfe).set({ statut: corps.statut }).where(eq(s.pfe.id, id));
   await tx.insert(s.pfeSuivis).values({ pfeId: id, avancement: f.avancement, commentaire: `État : ${corps.statut.replace('_', ' ')}${corps.motif ? `. ${corps.motif}` : ''}`, par: u.id });
@@ -175,6 +184,10 @@ route('post', '/reunions/:id/issue', { perm: 'reunions.gerer', resume: 'Tenue (p
   if (corps.statut === 'tenue') {
     if (r.date > aujourdhui()) throw conflit("Cette réunion n'a pas encore eu lieu.");
     if (!corps.compteRendu) throw invalide('Rédigez le compte rendu.');
+    if (r.statut === 'tenue') {
+      zMotif.parse(corps.motif);
+      await audit('compte_rendu_remplace', 'reunion', id, { motif: corps.motif, ancien: r.compte_rendu }, true);
+    }
     await tx.update(s.reunions).set({ statut: 'tenue', compteRendu: corps.compteRendu }).where(eq(s.reunions.id, id));
     for (const p of l) await tx.update(s.reunionParticipants).set({ present: corps.presents.includes(p) }).where(and(eq(s.reunionParticipants.reunionId, id), eq(s.reunionParticipants.utilisateurId, p)));
   } else {
@@ -185,5 +198,5 @@ route('post', '/reunions/:id/issue', { perm: 'reunions.gerer', resume: 'Tenue (p
     await tx.update(s.reunions).set(corps.statut === 'reportee' && corps.date ? { statut: 'planifiee', date: corps.date, heure: corps.heure ?? r.heure } : { statut: corps.statut }).where(eq(s.reunions.id, id));
   }
   await audit(corps.statut, 'reunion', id, { motif: corps.motif, date: corps.date });
-  await notifier(tx, l.filter((x) => x !== u.id), { type: 'reunion', titre: `${{ tenue: 'Compte rendu disponible', reportee: 'Réunion reportée', annulee: 'Réunion annulée' }[corps.statut]} : ${r.titre}`, corps: corps.date ? `Nouvelle date : ${corps.date.split('-').reverse().join('/')}.` : (corps.motif ?? ''), lien: `/reunions/${id}` });
+  await notifier(tx, l.filter((x) => x !== u.id), { type: 'reunion', titre: `${{ tenue: 'Compte rendu disponible', reportee: 'Réunion reportée', annulee: 'Réunion annulée' }[corps.statut]} : ${r.titre}`, corps: corps.date && corps.statut === 'reportee' ? `Nouvelle date : ${corps.date.split('-').reverse().join('/')}.` : (corps.motif ?? ''), lien: `/reunions/${id}` });
 });

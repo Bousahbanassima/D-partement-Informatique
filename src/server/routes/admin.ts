@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { ligne, lignes, schema as s } from '../db';
+import { ligne, lignes, schema as s, type Tx } from '../db';
 import { route, zIdOpt, zTexte } from '../noyau/api';
 import { hacher } from '../noyau/auth';
 import { conflit, exiger, invalide, refus } from '../noyau/erreurs';
@@ -32,6 +32,11 @@ const zRoles = z.array(z.enum(Object.keys(ROLES) as [Role, ...Role[]])).min(1, '
 const zCompte = z.object({ nom: zTexte(80), prenom: zTexte(80), email: z.email('Adresse électronique invalide.').max(150), roles: zRoles, etudiantId: zIdOpt, enseignantId: zIdOpt, actif: z.boolean().default(true) });
 const motDePasseProvisoire = () => randomBytes(12).toString('base64url');
 
+/** Le chef du département est informé de toute attribution donnant accès à des données sensibles. */
+async function signalerRolesSensibles(tx: Tx, corps: z.output<typeof zCompte>, avant: string[] = []) {
+  const sensibles = corps.roles.filter((r) => ['conseil', 'chef', 'adjoint', 'admin'].includes(r) && !avant.includes(r));
+  if (sensibles.length) await notifier(tx, await avecPermission(tx, 'parametres.valider'), { type: 'securite', titre: 'Un compte a reçu un rôle sensible', corps: `${corps.prenom} ${corps.nom} : ${sensibles.map((r) => ROLES[r][0]).join(', ')}` });
+}
 function verifierRoles(corps: z.output<typeof zCompte>) {
   if (corps.roles.includes('etudiant') && corps.roles.length > 1) throw invalide('Le rôle Étudiant ne se cumule avec aucun autre.');
   if (corps.roles.includes('admin') && corps.roles.some((r) => r === 'conseil' || r === 'chef')) throw invalide("L'administration technique ne se cumule pas avec l'accès aux dossiers disciplinaires.");
@@ -45,6 +50,7 @@ route('post', '/utilisateurs', { perm: 'utilisateurs.gerer', resume: 'Créer un 
   const [u] = await tx.insert(s.utilisateurs).values({ ...x, email: x.email.toLowerCase(), motDePasse: await hacher(provisoire) }).returning({ id: s.utilisateurs.id });
   await tx.insert(s.utilisateurRoles).values(roles.map((role) => ({ utilisateurId: u.id, role })));
   await audit('compte_cree', 'compte', u.id, { roles });
+  await signalerRolesSensibles(tx, corps);
   return { id: u.id, motDePasseProvisoire: provisoire };
 });
 route('patch', '/utilisateurs/:id', { perm: 'utilisateurs.gerer', resume: 'Modifier un compte et ses rôles', corps: zCompte }, async ({ tx, corps, id, u, audit }) => {
@@ -57,9 +63,7 @@ route('patch', '/utilisateurs/:id', { perm: 'utilisateurs.gerer', resume: 'Modif
   await tx.insert(s.utilisateurRoles).values(roles.map((role) => ({ utilisateurId: id, role })));
   if (!corps.actif) await tx.delete(s.sessions).where(eq(s.sessions.utilisateurId, id));
   await audit('compte_modifie', 'compte', id, { avant, apres: { roles, actif: corps.actif } });
-  // Le chef du département est informé de toute attribution donnant accès à des données sensibles.
-  const sensibles = roles.filter((r) => ['conseil', 'chef', 'adjoint', 'admin'].includes(r) && !(avant.roles ?? []).includes(r));
-  if (sensibles.length) await notifier(tx, await avecPermission(tx, 'parametres.valider'), { type: 'securite', titre: 'Un compte a reçu un rôle sensible', corps: `${corps.prenom} ${corps.nom} : ${sensibles.map((r) => ROLES[r][0]).join(', ')}` });
+  await signalerRolesSensibles(tx, corps, avant.roles ?? []);
 });
 route('post', '/utilisateurs/:id/reinitialiser', { perm: 'utilisateurs.gerer', resume: 'Attribuer un nouveau mot de passe provisoire' }, async ({ tx, id, audit }) => {
   const provisoire = motDePasseProvisoire();
@@ -117,4 +121,4 @@ route('post', '/parametres/:cle/valider', { perm: 'parametres.valider', resume: 
   exiger(r, 'Paramètre réglementaire');
   await audit('parametre_valide', 'parametre', param('cle'), r!.valeur);
 });
-void PARAMETRES;
+

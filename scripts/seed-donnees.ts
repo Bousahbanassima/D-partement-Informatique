@@ -170,7 +170,6 @@ async function remplir(tx: Tx) {
   const mAncien = promos[0].modules.find((m) => m.semestre === 2)!;
   await tx.insert(s.seances).values(Array.from({ length: 12 }, (_, i) => ({ date: plus(`${a0}-02-08`, i * 7), creneauId: creneaux[1].id, moduleId: mAncien.id, type: 'COURS' as const, promotionId: ancienne.id, enseignantId: profs[9].id, salleId: salles[0].id, statut: 'effectuee' as const, appelLe: new Date(`${a0}-02-08T10:00:00Z`), appelPar: comptes.get(profs[9].id)! })));
   await tx.execute(sql`insert into presences (seance_id, etudiant_id, statut, justification, saisi_par) select z.id, z.etudiant_id, z.st::statut_presence, case when z.st = 'absent' then 'non_justifiee'::etat_justification end, z.appel_par from (select v.id, i.etudiant_id, v.appel_par, case when random() < 0.11 then 'absent' else 'present' end as st from seances v join inscriptions i on i.promotion_id = v.promotion_id where v.promotion_id = ${ancienne.id}) z`);
-  void semPrec;
 
   // ─── Évaluations ───
   const ouvrable = (d: string, pas = 1) => { while ([0, 6].includes(jourSemaine(d))) d = plus(d, pas); return d; };

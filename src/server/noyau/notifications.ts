@@ -30,14 +30,22 @@ export async function envoyerCourriels() {
   if (!process.env.SMTP_HOTE || enCours) return;
   enCours = true;
   try {
-    const attente = await lignes(db(), sql`select n.id, n.titre, n.corps, n.lien, u.email from notifications n join utilisateurs u on u.id = n.utilisateur_id where n.courriel_le is null and n.cree_le > now() - interval '2 days' and u.actif order by n.id limit 50`);
+    const attente = await lignes(db(), sql`select n.id, n.titre, n.corps, n.lien, u.email from notifications n join utilisateurs u on u.id = n.utilisateur_id where n.courriel_le is null and n.cree_le > now() - interval '2 days' and n.courriel_essais < 5 and u.actif order by n.courriel_essais, n.id limit 50`);
     if (!attente.length) return;
     const transport = nodemailer.createTransport({
       host: process.env.SMTP_HOTE, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_PORT === '465',
       auth: process.env.SMTP_UTILISATEUR ? { user: process.env.SMTP_UTILISATEUR, pass: process.env.SMTP_MOT_DE_PASSE } : undefined,
     });
     for (const n of attente) {
-      await transport.sendMail({ from: process.env.SMTP_EXPEDITEUR, to: n.email, subject: `InfoDept : ${n.titre}`, text: `${n.titre}\n\n${n.corps}\n\n${process.env.URL_PUBLIQUE}${n.lien ?? ''}` });
+      try {
+        await transport.sendMail({ from: process.env.SMTP_EXPEDITEUR, to: n.email, subject: `InfoDept : ${n.titre}`, text: `${n.titre}\n\n${n.corps}\n\n${process.env.URL_PUBLIQUE}${n.lien ?? ''}` });
+      } catch (e) {
+        // Serveur injoignable : inutile d'insister. Message refusé (adresse erronée) : les suivants partent quand même.
+        if (['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'EAUTH', 'ETLS'].includes((e as { code?: string }).code ?? '')) throw e;
+        console.error(`Courriel de la notification ${n.id} refusé :`, (e as Error).message);
+        await db().execute(sql`update notifications set courriel_essais = courriel_essais + 1 where id = ${n.id}`);
+        continue;
+      }
       await db().execute(sql`update notifications set courriel_le = now() where id = ${n.id}`);
     }
   } catch (e) {

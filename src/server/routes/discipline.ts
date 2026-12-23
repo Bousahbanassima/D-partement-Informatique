@@ -152,6 +152,7 @@ async function conseil(tx: Tx, u: Utilisateur, id: number, conseilId: number) {
 route('post', '/discipline/:id/conseils/:conseil/convocation', { perm: 'discipline.instruire', resume: "Enregistrer l'envoi ou la réception de la convocation", corps: z.object({ envoyeeLe: z.union([z.literal('').transform(() => null), z.null(), zDate]), recueLe: z.union([z.literal('').transform(() => null), z.null(), zDate]), mode: zOptionnel(100) }) }, async ({ tx, u, id, param, corps, audit }) => {
   const { d, c } = await conseil(tx, u, id, zId.parse(param('conseil')));
   if (corps.recueLe && (!corps.envoyeeLe || corps.recueLe < corps.envoyeeLe)) throw invalide("La réception ne peut pas précéder l'envoi.");
+  if (corps.envoyeeLe && !['planifiee', 'tenue'].includes(c.statut)) throw conflit('Cette séance est annulée ou reportée : convoquez pour la nouvelle séance.');
   await tx.update(s.conseils).set({ convocationEnvoyeeLe: corps.envoyeeLe, convocationRecueLe: corps.recueLe, modeEnvoi: corps.mode }).where(eq(s.conseils.id, c.id));
   await evenement(tx, id, 'convocation', corps.recueLe ? 'Réception de la convocation enregistrée' : 'Envoi de la convocation enregistré', u.id);
   await audit('convocation', 'dossier', id, corps, true);
@@ -214,13 +215,20 @@ route('post', '/discipline/:id/recours', { perm: 'discipline.decider', resume: '
   await audit('recours_statue', 'dossier', id, { statut: corps.statut }, true);
   await notifier(tx, [await compteDe(tx, { etudiantId: d.etudiant_id })], AVIS_NEUTRE);
 });
-route('post', '/discipline/:id/cloture', { perm: 'discipline.cloturer', resume: 'Clôturer le dossier, ou le classer sans suite', corps: z.object({ classer: z.boolean(), motif: zMotif }) }, async ({ tx, u, id, corps, audit }) => {
+route('post', '/discipline/:id/cloture', { perm: 'discipline.cloturer', resume: 'Clôturer le dossier, ou le classer sans suite', corps: z.object({ classer: z.boolean(), motif: zMotif, recoursExpire: z.boolean().default(false) }) }, async ({ tx, u, id, corps, audit }) => {
   const d = await dossier(tx, u, id);
   if (corps.classer) exigerStatut(d, 'signale', 'instruction');
   else {
     exigerStatut(d, 'notifie');
-    const x = (await ligne(tx, sql`select execution, mesure from decisions where dossier_id = ${id}`))!;
+    const x = (await ligne(tx, sql`select execution, mesure, notifiee_le from decisions where dossier_id = ${id}`))!;
     if (x.mesure !== 'Aucune mesure' && !['executee', 'annulee'].includes(x.execution)) throw conflit("L'exécution de la décision n'est pas terminée.");
+    // Clore un dossier éteint le droit de recours : jamais avant la fin du délai, sauf recours déjà tranché.
+    if (!(await ligne(tx, sql`select 1 from recours where dossier_id = ${id}`))) {
+      const delai = await parametre<number>(tx, 'discipline.delai_recours_jours');
+      const limite = delai ? new Date(Date.parse(x.notifiee_le) + delai * 864e5).toISOString().slice(0, 10) : null;
+      if (limite && aujourdhui() <= limite) throw conflit(`L'étudiant peut encore former un recours jusqu'au ${limite.split('-').reverse().join('/')}.`);
+      if (!limite && !corps.recoursExpire) throw conflit("Aucun délai de recours n'est configuré : confirmez que l'étudiant ne peut plus contester la décision.");
+    }
   }
   await tx.update(s.dossiers).set({ statut: corps.classer ? 'classe' : 'clos', motifClassement: corps.motif, closLe: new Date() }).where(eq(s.dossiers.id, id));
   await evenement(tx, id, 'cloture', `${corps.classer ? 'Classé sans suite' : 'Dossier clos'} : ${corps.motif}`, u.id);

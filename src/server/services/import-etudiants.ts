@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { lignes, type Tx } from '../db';
 import { invalide } from '../noyau/erreurs';
 
-export type LigneImport = { numero: number; matricule: string; nom: string; prenom: string; dateNaissance: string | null; lieuNaissance: string | null; email: string | null; groupe: string | null; erreurs: string[]; etat: 'nouveau' | 'existant' | 'erreur' };
+export type LigneImport = { numero: number; matricule: string; nom: string; prenom: string; dateNaissance: string | null; lieuNaissance: string | null; email: string | null; groupe: string | null; erreurs: string[]; avertissements: string[]; etat: 'nouveau' | 'existant' | 'erreur' };
 const norme = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const ENTETES: Record<string, string[]> = {
   matricule: ['matricule', 'nmatricule', 'numeromatricule', 'numinscription', 'numerodinscription'],
@@ -63,7 +63,9 @@ export async function analyserImport(tx: Tx, octets: Buffer, nom: string, promot
   if (col.prenom < 0) throw invalide('Colonne « Prénom » introuvable.');
   const donnees = tableau.slice(index + 1).filter((l) => l.some((c) => c?.trim()));
   if (donnees.length > 3000) throw invalide('Le fichier dépasse 3 000 lignes.');
-  const existants = new Set((await lignes(tx, sql`select matricule from etudiants`)).map((l) => l.matricule));
+  const existants = new Map((await lignes(tx, sql`select e.matricule, e.archive_le is not null as archive, i.promotion_id, i.groupe_id, v.libelle as promotion from etudiants e
+    left join inscriptions i on i.etudiant_id = e.id and i.annee_id = (select annee_id from promotions where id = ${promotionId}) left join v_promotions v on v.id = i.promotion_id`)).map((l) => [l.matricule as string, l]));
+  const places = new Map((await lignes(tx, sql`select g.id, g.capacite - (select count(*) from inscriptions i where i.groupe_id = g.id and i.statut in ('inscrit','redoublant')) as n from groupes g where g.promotion_id = ${promotionId}`)).map((g) => [g.id as number, Number(g.n)]));
   const groupes = new Map((await lignes(tx, sql`select id, code from groupes where promotion_id = ${promotionId} and archive_le is null`)).map((g) => [norme(g.code), g.id as number]));
   const homonymes = new Map((await lignes(tx, sql`select matricule, nom, prenom, date_naissance as d from etudiants where date_naissance is not null`)).map((e) => [`${norme(e.nom)}|${norme(e.prenom)}|${e.d}`, e.matricule]));
   const vus = new Set<string>();
@@ -84,7 +86,14 @@ export async function analyserImport(tx: Tx, octets: Buffer, nom: string, promot
     if (groupe && !groupeId) erreurs.push(`Groupe « ${groupe} » inconnu dans cette promotion`);
     const autre = date ? homonymes.get(`${norme(v('nom'))}|${norme(v('prenom'))}|${date}`) : undefined;
     if (autre && autre !== matricule) erreurs.push(`Même identité que le matricule ${autre}`);
-    return { numero: index + i + 2, matricule, nom: v('nom').toUpperCase(), prenom: v('prenom'), dateNaissance: date ?? null, lieuNaissance: v('lieuNaissance') || null, email, groupe, groupeId, erreurs, etat: erreurs.length ? 'erreur' : existants.has(matricule) ? 'existant' : 'nouveau' };
+    const connu = existants.get(matricule), avertissements: string[] = [];
+    if (connu?.archive) avertissements.push('Dossier archivé : il sera restauré');
+    if (connu?.promotion_id && connu.promotion_id !== promotionId) avertissements.push(`Quittera la promotion ${connu.promotion}`);
+    if (groupeId && !erreurs.length && connu?.groupe_id !== groupeId) {
+      const n = places.get(groupeId) ?? 0;
+      if (n <= 0) erreurs.push(`Groupe « ${groupe} » complet`); else places.set(groupeId, n - 1);
+    }
+    return { numero: index + i + 2, matricule, nom: v('nom').toUpperCase(), prenom: v('prenom'), dateNaissance: date ?? null, lieuNaissance: v('lieuNaissance') || null, email, groupe, groupeId, erreurs, avertissements, etat: erreurs.length ? 'erreur' : existants.has(matricule) ? 'existant' : 'nouveau' };
   });
   return resultat;
 }

@@ -17,6 +17,8 @@ export function moyenneModule(notes: NoteEval[], regle: RegleRattrapage): number
   for (const n of normales) {
     let v = valeur(n);
     if (n.type === 'EXAMEN' && rattrapage !== null) v = regle === 'remplace' ? rattrapage : Math.max(v ?? 0, rattrapage);
+    // Contrôle manqué avec justification : la note de rattrapage en tient lieu, sinon la moyenne resterait indéterminée.
+    if (v === null && n.absent && n.justification === 'justifiee') v = rattrapage;
     if (v === null) return null;
     somme += v * n.poids; poids += n.poids;
   }

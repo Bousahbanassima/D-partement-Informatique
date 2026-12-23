@@ -57,12 +57,12 @@ export async function auditerEdt(tx: Tx, semestreId: number) {
  * Crée les séances datées à partir de l'emploi du temps validé. L'opération est idempotente
  * (contrainte unique edt + date) et ne touche jamais une séance existante.
  */
-export async function materialiser(tx: Tx, semestreId: number, jusquAu: string) {
+export async function materialiser(tx: Tx, semestreId: number, jusquAu: string, depuis = '1900-01-01') {
   await tx.execute(sql`
     insert into seances (edt_id, date, creneau_id, module_id, type, promotion_id, groupe_id, enseignant_id, salle_id)
     select e.id, d::date, e.creneau_id, e.module_id, e.type, e.promotion_id, e.groupe_id, e.enseignant_id, e.salle_id
     from edt e join semestres s on s.id = e.semestre_id
-    cross join lateral generate_series(greatest(s.debut, e.valide_du)::timestamp, least(s.fin, ${jusquAu}::date)::timestamp, interval '1 day') d
+    cross join lateral generate_series(greatest(s.debut, e.valide_du, ${depuis}::date)::timestamp, least(coalesce(s.fin_cours, s.fin), ${jusquAu}::date)::timestamp, interval '1 day') d
     where e.semestre_id = ${semestreId} and e.statut = 'valide' and e.archive_le is null and (extract(dow from d)::int + 1) % 7 = e.jour
       and not exists (select 1 from jours_feries f where f.date = d::date and f.archive_le is null)
     on conflict (edt_id, date) do nothing`);
@@ -83,8 +83,18 @@ export async function reprogrammer(tx: Tx, edtId: number) {
   dernier.clear();
 }
 
+/** Retire les séances programmées un jour férié ou hors de la période de cours, tant que rien n'y a été consigné. */
+export async function nettoyerSeances(tx: Tx) {
+  await tx.execute(sql`delete from seances se using edt e join semestres s on s.id = e.semestre_id where se.edt_id = e.id and se.statut = 'programmee' and se.appel_le is null
+    and (se.date < s.debut or se.date > coalesce(s.fin_cours, s.fin) or exists (select 1 from jours_feries f where f.date = se.date and f.archive_le is null))
+    and not exists (select 1 from presences p where p.seance_id = se.id) and not exists (select 1 from absences_enseignants a where a.seance_id = se.id)`);
+  dernier.clear();
+}
+
 /** Conflits sur une date précise, toutes activités confondues : séances, évaluations, soutenances. */
 export async function conflitsDates(tx: Tx, x: { date: string; debut: string; fin: string; salleIds?: number[]; enseignantIds?: number[]; promotionId?: number | null; groupeId?: number | null; saufEvaluation?: number; saufSoutenance?: number; saufModule?: number | null }) {
+  // Les séances datées n'existent que trois semaines à l'avance : celles du jour demandé sont créées avant la comparaison.
+  for (const sem of await lignes(tx, sql`select id from semestres where archive_le is null and ${x.date}::date between debut and fin`)) await materialiser(tx, sem.id, x.date, x.date);
   const salles = sql`${JSON.stringify(x.salleIds ?? [])}::jsonb`;
   const profs = sql`${JSON.stringify(x.enseignantIds ?? [])}::jsonb`;
   const r = await lignes(tx, sql`

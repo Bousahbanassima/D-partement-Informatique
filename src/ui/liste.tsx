@@ -7,7 +7,8 @@ import { date, moment, nombre, requeteUrl, useApi, type Donnee } from './api';
 import { Attente, Avis, Badge, Bouton, Vide } from './base';
 import { useActions } from './formulaire';
 
-type Filtre = { cle: string; label: string; choix?: readonly (readonly [string | number, string])[]; source?: string; filtre?: (o: Donnee, q: Record<string, string>) => boolean };
+type Filtre = { cle: string; label: string; choix?: readonly (readonly [string | number, string])[]; source?: string; filtre?: (o: Donnee, q: Record<string, string>) => boolean; tous?: string };
+export const FILTRE_ARCHIVES: Filtre = { cle: 'archives', label: 'Affichage', tous: 'En service', choix: [['1', 'Archivés']] };
 export function valeur(l: Donnee, c: Donnee): ReactNode {
   const v = l[c.cle];
   if (v === null || v === undefined || v === '') return c.type === 'bool' ? 'Non' : '';
@@ -23,7 +24,7 @@ export function valeur(l: Donnee, c: Donnee): ReactNode {
 function FiltreChoix({ f, q, changer }: { f: Filtre; q: Record<string, string>; changer: (v: string) => void }) {
   const { d } = useApi(f.source ? `/options/${f.source}` : null);
   const options = f.choix?.map(([id, libelle]) => ({ id, libelle })) ?? ((d?.options ?? []) as Donnee[]).filter((o) => !f.filtre || f.filtre(o, q));
-  return <label className="flex min-w-0 flex-col text-[0.87rem] text-gris">{f.label}<select className="saisie max-w-60 text-[0.95rem]" value={q[f.cle] ?? ''} onChange={(e) => changer(e.target.value)}><option value="">Tous</option>{options.map((o) => <option key={o.id} value={o.id}>{o.libelle}</option>)}</select></label>;
+  return <label className="flex min-w-0 flex-col text-[0.87rem] text-gris">{f.label}<select className="saisie max-w-60 text-[0.95rem]" value={q[f.cle] ?? ''} onChange={(e) => changer(e.target.value)}><option value="">{f.tous ?? 'Tous'}</option>{options.map((o) => <option key={o.id} value={o.id}>{o.libelle}</option>)}</select></label>;
 }
 
 /** Tableau relié à une liste du serveur : recherche, filtres, tri, pagination et exports partagent la même requête. */
@@ -44,7 +45,7 @@ export function Liste({ nom, lien, lienSur, filtres = [], fixes, periode, action
     <div className="bloc">
       <div className="sans-impression flex flex-wrap items-end gap-3 border-b border-trait p-3">
         <label className="relative min-w-48 flex-1 sm:max-w-72"><span className="sr-only">Rechercher dans la liste</span><Search size={16} className="absolute top-2.5 left-2.5 text-gris" aria-hidden /><input type="search" className="saisie pl-8" placeholder="Rechercher" value={texte} onChange={(e) => setTexte(e.target.value)} /></label>
-        {filtres.map((f) => <FiltreChoix key={f.cle} f={f} q={q} changer={(v) => poser({ [f.cle]: v })} />)}
+        {filtres.map((f) => <FiltreChoix key={f.cle} f={f} q={q} changer={(v) => poser({ ...(f.filtre ? {} : Object.fromEntries(filtres.filter((x) => x.filtre).map((x) => [x.cle, '']))), [f.cle]: v })} />)}
         {periode && ([['du', 'Du'], ['au', 'Au']] as const).map(([k, l]) => <label key={k} className="flex flex-col text-[0.87rem] text-gris">{l}<input type="date" className="saisie text-[0.95rem]" value={q[k]} onChange={(e) => poser({ [k]: e.target.value })} /></label>)}
         {d?.exportable && <div className="ml-auto flex gap-2"><Bouton icone={FileSpreadsheet} onClick={() => exporter('xlsx')}>Excel</Bouton><Bouton icone={FileText} onClick={() => exporter('pdf')}>PDF</Bouton></div>}
       </div>

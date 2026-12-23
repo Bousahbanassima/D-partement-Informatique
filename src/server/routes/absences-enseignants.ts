@@ -27,10 +27,10 @@ definir('bilan_absences_enseignants', {
 });
 
 async function lireAbsence(tx: Tx, u: Utilisateur, id: number) {
-  const a = exiger(await ligne(tx, sql`select b.*, a.motif_confidentiel, a.fichier_id, a.decision_motif, a.decide_le, a.seance_id, f.nom as fichier_nom, v.promotion_id, v.groupe_id, v.salle from (${BASE}) b join absences_enseignants a on a.id = b.id join v_seances v on v.id = a.seance_id left join fichiers f on f.id = a.fichier_id where b.id = ${id}`), 'Absence');
+  const a = exiger(await ligne(tx, sql`select b.*, a.motif_confidentiel, a.fichier_id, a.pieces_anterieures, a.decision_motif, a.decisions_anterieures, a.decide_le, a.seance_id, f.nom as fichier_nom, v.promotion_id, v.groupe_id, v.salle from (${BASE}) b join absences_enseignants a on a.id = b.id join v_seances v on v.id = a.seance_id left join fichiers f on f.id = a.fichier_id where b.id = ${id}`), 'Absence');
   const soi = a.enseignant_id === u.enseignantId;
   if (!soi && !peut(u, 'absences_ens.consulter')) throw refus();
-  if (!soi && !peut(u, 'absences_ens.confidentiel')) { a.piece_jointe = !!a.fichier_id; a.motif_confidentiel = null; a.fichier_id = null; a.fichier_nom = null; a.masque = true; }
+  if (!soi && !peut(u, 'absences_ens.confidentiel')) { a.piece_jointe = !!a.fichier_id; a.motif_confidentiel = null; a.fichier_id = null; a.fichier_nom = null; a.pieces_anterieures = []; a.decision_motif = null; a.decisions_anterieures = []; a.masque = true; }
   return a;
 }
 route('get', '/absences-enseignants/miennes', { perm: 'absences_ens.declarer', resume: 'Ses propres absences' }, async ({ tx, u }) => ({ lignes: await lignes(tx, sql`select * from (${BASE}) b where enseignant_id = ${u.enseignantId} order by date desc`) }));
@@ -80,26 +80,34 @@ route('post', '/absences-enseignants/:id/justifier', { perm: 'absences_ens.decla
   if (['justifiee', 'non_justifiee'].includes(a.statut)) throw conflit('Une décision a déjà été prise pour cette absence.');
   const f = await c.req.formData();
   const fichier = await enregistrerFichier(tx, f.get('fichier'), 'absence_enseignant', u.id);
-  await tx.update(s.absencesEnseignants).set({ motifConfidentiel: zMotif.parse(f.get('motif')), statut: 'en_verification', ...(fichier ? { fichierId: fichier.id } : {}) }).where(eq(s.absencesEnseignants.id, id));
+  const anterieures = a.fichier_id ? [...a.pieces_anterieures, { id: a.fichier_id, nom: a.fichier_nom }] : a.pieces_anterieures;
+  await tx.update(s.absencesEnseignants).set({ motifConfidentiel: zMotif.parse(f.get('motif')), statut: 'en_verification', ...(fichier ? { fichierId: fichier.id, piecesAnterieures: anterieures } : {}) }).where(eq(s.absencesEnseignants.id, id));
   await audit('justifie', 'absence_enseignant', id);
   await notifier(tx, await avecPermission(tx, 'absences_ens.valider'), { type: 'absence_ens', titre: "Le justificatif d'un enseignant attend une décision", lien: `/absences-enseignants/${id}` });
 });
 route('post', '/absences-enseignants/:id/decision', { perm: 'absences_ens.valider', resume: "Statuer sur l'absence", corps: z.object({ statut: z.enum(['en_verification', 'justifiee', 'non_justifiee']), motif: zMotif }) }, async ({ tx, u, id, corps, audit }) => {
   const a = await lireAbsence(tx, u, id);
   if (a.enseignant_id === u.enseignantId) throw refus('Vous ne pouvez pas statuer sur votre propre absence.');
-  await tx.update(s.absencesEnseignants).set({ statut: corps.statut, decisionMotif: corps.motif, decidePar: u.id, decideLe: new Date() }).where(eq(s.absencesEnseignants.id, id));
+  // Une décision révisée garde la précédente : le motif antérieur n'est jamais perdu.
+  const [x] = await tx.select().from(s.absencesEnseignants).where(eq(s.absencesEnseignants.id, id)).for('update');
+  const decisionsAnterieures = x.decideLe ? [...x.decisionsAnterieures, { statut: x.statut, motif: x.decisionMotif, le: x.decideLe.toISOString() }] : x.decisionsAnterieures;
+  await tx.update(s.absencesEnseignants).set({ statut: corps.statut, decisionMotif: corps.motif, decidePar: u.id, decideLe: new Date(), decisionsAnterieures }).where(eq(s.absencesEnseignants.id, id));
   await audit('decision', 'absence_enseignant', id, { avant: a.statut, apres: corps.statut });
   await notifier(tx, [await compteDe(tx, { enseignantId: a.enseignant_id })], { type: 'absence_ens', titre: 'Une décision a été prise au sujet de votre absence', corps: `${a.module}, séance du ${fr(a.date)}.`, lien: `/absences-enseignants/${id}` });
 });
 
 // ─── Récupérations et remplacements ──────────────────────────────────────────
 const zRecup = z.object({ nature: z.enum(['recuperation', 'remplacement']), date: zDate, creneauId: zId, salleId: zIdOpt, enseignantId: zIdOpt });
-async function verifierRecup(tx: Tx, a: { promotion_id: number; groupe_id: number | null; type: string }, x: { date: string; creneauId: number; salleId: number | null; enseignantId: number }) {
+async function verifierRecup(tx: Tx, a: { seance_id: number; promotion_id: number; groupe_id: number | null; type: string }, x: { date: string; creneauId: number; salleId: number | null; enseignantId: number }) {
+  if (x.date < aujourdhui()) throw conflit('La date proposée est passée : proposez-en une nouvelle.');
+  await tx.execute(sql`select pg_advisory_xact_lock(7302, 0)`);
   const h = await heuresCreneau(tx, x.creneauId);
   if (await ligne(tx, sql`select 1 from jours_feries where date = ${x.date} and archive_le is null`)) throw conflit('Cette date est un jour férié.');
   if (x.salleId) {
     const sa = exiger(await ligne(tx, sql`select type, capacite from salles where id = ${x.salleId}`), 'Salle');
     if ((a.type === 'TP') !== (sa.type === 'TP')) throw conflit(a.type === 'TP' ? 'Un TP doit se tenir dans une salle de TP.' : 'Cette séance ne peut pas se tenir dans une salle de TP.');
+    const effectif = (await ligne(tx, sql`select count(*) as n from inscriptions i left join groupes g on g.id = i.groupe_id where i.promotion_id = ${a.promotion_id} and i.statut in ('inscrit','redoublant') and (${a.groupe_id}::int is null or i.groupe_id = ${a.groupe_id} or g.parent_id = ${a.groupe_id})`))!.n;
+    if (sa.capacite < effectif) throw conflit(`Cette salle offre ${sa.capacite} places pour ${effectif} étudiants.`);
   }
   const c = await conflitsDates(tx, { date: x.date, debut: h.debut, fin: h.fin, salleIds: x.salleId ? [x.salleId] : [], enseignantIds: [x.enseignantId], promotionId: a.promotion_id, groupeId: a.groupe_id });
   if (c.length) throw conflit(c.join(' '));
@@ -170,6 +178,7 @@ route('post', '/questionnaires/:id/reponse', { perm: 'questionnaires.repondre', 
   await notifier(tx, [q.emisPar], { type: 'officiel', titre: `Réponse reçue : ${q.numero}`, lien: `/questionnaires/${id}` });
 });
 route('post', '/questionnaires/:id/avis', { perm: 'questionnaires.gerer', resume: "Donner l'avis du responsable direct", corps: z.object({ avis: zTexte(5000) }) }, async ({ tx, id, corps, audit }) => {
+  if (await ligne(tx, sql`select 1 from questionnaires where id = ${id} and avis_le is not null`)) throw conflit('Un avis a déjà été donné sur cette demande.');
   const [q] = await tx.update(s.questionnaires).set({ avisResponsable: corps.avis, avisLe: new Date() }).where(eq(s.questionnaires.id, id)).returning();
   exiger(q, 'Demande');
   await audit('avis', 'questionnaire', id);

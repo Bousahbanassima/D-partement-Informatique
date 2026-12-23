@@ -47,6 +47,8 @@ describe('moyennes', () => {
   it('absence non justifiée = 0, absence justifiée = moyenne indéterminée', () => {
     expect(moyenneModule([n({ valeur: 10 }), n({ valeur: null, absent: true, justification: 'non_justifiee' })], 'max')).toBe(5);
     expect(moyenneModule([n({ valeur: 10 }), n({ valeur: null, absent: true, justification: 'justifiee' })], 'max')).toBeNull();
+    // Le rattrapage lève l'indétermination d'un contrôle manqué avec justification.
+    expect(moyenneModule([n({ valeur: null, absent: true, justification: 'justifiee' }), n({ type: 'EXAMEN', valeur: 12 }), n({ type: 'RATTRAPAGE', valeur: 10 })], 'max')).toBe(11);
     expect(moyenneSemestre([{ coefficient: 3, moyenne: 12 }, { coefficient: 1, moyenne: 8 }])).toBe(11);
     expect(moyenneSemestre([{ coefficient: 3, moyenne: 12 }, { coefficient: 1, moyenne: null }])).toBeNull();
   });

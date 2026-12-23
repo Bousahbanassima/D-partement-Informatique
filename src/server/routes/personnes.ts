@@ -79,6 +79,11 @@ route('post', '/etudiants/:id/archiver', { perm: 'etudiants.archiver', resume: '
   await tx.update(s.utilisateurs).set({ actif: false }).where(eq(s.utilisateurs.etudiantId, id));
   await audit('archive', 'etudiant', id, corps);
 });
+route('post', '/etudiants/:id/restaurer', { perm: 'etudiants.archiver', resume: 'Restaurer un dossier étudiant archivé (le compte reste à réactiver)' }, async ({ tx, id, audit }) => {
+  const [e] = await tx.update(s.etudiants).set({ archiveLe: null }).where(eq(s.etudiants.id, id)).returning({ id: s.etudiants.id });
+  exiger(e, 'Étudiant');
+  await audit('restaure', 'etudiant', id);
+});
 route('post', '/etudiants/import', { perm: 'etudiants.importer', formulaire: true, resume: 'Importer une liste Excel ou CSV (champs : fichier, promotionId, confirmer)' }, async ({ c, tx, u, audit }) => {
   const f = await c.req.formData();
   const fichier = f.get('fichier');
@@ -92,7 +97,7 @@ route('post', '/etudiants/import', { perm: 'etudiants.importer', formulaire: tru
   for (const r of resultat.filter((x) => x.etat !== 'erreur')) {
     const [e] = await tx.insert(s.etudiants).values({ matricule: r.matricule, nom: r.nom, prenom: r.prenom, dateNaissance: r.dateNaissance, lieuNaissance: r.lieuNaissance, email: r.email })
       // Un étudiant déjà connu n'est jamais écrasé : seules les informations manquantes sont complétées.
-      .onConflictDoUpdate({ target: s.etudiants.matricule, set: { dateNaissance: sql`coalesce(etudiants.date_naissance, excluded.date_naissance)`, lieuNaissance: sql`coalesce(etudiants.lieu_naissance, excluded.lieu_naissance)`, email: sql`coalesce(etudiants.email, excluded.email)` } }).returning({ id: s.etudiants.id });
+      .onConflictDoUpdate({ target: s.etudiants.matricule, set: { archiveLe: null, dateNaissance: sql`coalesce(etudiants.date_naissance, excluded.date_naissance)`, lieuNaissance: sql`coalesce(etudiants.lieu_naissance, excluded.lieu_naissance)`, email: sql`coalesce(etudiants.email, excluded.email)` } }).returning({ id: s.etudiants.id });
     const [avant] = await tx.select().from(s.inscriptions).where(and(eq(s.inscriptions.etudiantId, e.id), eq(s.inscriptions.anneeId, annee)));
     if (avant && avant.promotionId === promotionId && (r.groupeId === null || avant.groupeId === r.groupeId)) continue;
     const [i] = await tx.insert(s.inscriptions).values({ etudiantId: e.id, anneeId: annee, promotionId, groupeId: r.groupeId }).onConflictDoUpdate({ target: [s.inscriptions.etudiantId, s.inscriptions.anneeId], set: { promotionId, groupeId: r.groupeId } }).returning();
@@ -127,7 +132,14 @@ route('post', '/enseignants/:id/archiver', { perm: 'enseignants.archiver', resum
   if (await ligne(tx, sql`select 1 from edt x join semestres sa on sa.id = x.semestre_id and sa.actif where x.enseignant_id = ${id} and x.archive_le is null limit 1`)) throw conflit("Cet enseignant a encore des séances dans l'emploi du temps actif.");
   const [e] = await tx.update(s.enseignants).set({ archiveLe: new Date() }).where(eq(s.enseignants.id, id)).returning({ id: s.enseignants.id });
   exiger(e, 'Enseignant');
+  await tx.update(s.utilisateurs).set({ actif: false }).where(eq(s.utilisateurs.enseignantId, id));
+  await tx.execute(sql`delete from sessions where utilisateur_id in (select id from utilisateurs where enseignant_id = ${id})`);
   await audit('archive', 'enseignant', id, corps);
+});
+route('post', '/enseignants/:id/restaurer', { perm: 'enseignants.archiver', resume: 'Restaurer une fiche enseignant archivée (le compte reste à réactiver)' }, async ({ tx, id, audit }) => {
+  const [e] = await tx.update(s.enseignants).set({ archiveLe: null }).where(eq(s.enseignants.id, id)).returning({ id: s.enseignants.id });
+  exiger(e, 'Enseignant');
+  await audit('restaure', 'enseignant', id);
 });
 
 /** Volumes horaires : prévu (affectations × semaines), effectué (séances assurées), restant. Une séance dure ce que dure son créneau. */

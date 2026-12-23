@@ -111,7 +111,9 @@ export const annees = pgTable('annees', {
 }, (t) => [check('annee_dates', sql`${t.fin} > ${t.debut}`), uniqueIndex('une_seule_annee_active').on(t.active).where(sql`${t.active}`)]);
 export const semestres = pgTable('semestres', {
   id: id(), anneeId: vers(() => annees.id).notNull(), numero: integer().notNull(), debut: date().notNull(), fin: date().notNull(), actif: boolean().notNull().default(false), archiveLe: horodatage(),
-}, (t) => [unique().on(t.anneeId, t.numero), check('semestre_numero', sql`${t.numero} in (1, 2)`), check('semestre_dates', sql`${t.fin} > ${t.debut}`), uniqueIndex('un_seul_semestre_actif').on(t.actif).where(sql`${t.actif}`)]);
+  /** Dernier jour des cours : au-delà, la période d'examens est libre de séances hebdomadaires. */
+  finCours: date(),
+}, (t) => [check('semestre_fin_cours', sql`${t.finCours} between ${t.debut} and ${t.fin}`), unique().on(t.anneeId, t.numero), check('semestre_numero', sql`${t.numero} in (1, 2)`), check('semestre_dates', sql`${t.fin} > ${t.debut}`), uniqueIndex('un_seul_semestre_actif').on(t.actif).where(sql`${t.actif}`)]);
 export const niveaux = pgTable('niveaux', { id: id(), code: text().notNull().unique(), libelle: text().notNull(), cycle: cycle().notNull(), ordre: integer().notNull().default(0), archiveLe: horodatage() });
 export const specialites = pgTable('specialites', {
   id: id(), code: text().notNull().unique(), intitule: text().notNull(), intituleAr: text(), cycle: cycle().notNull(), responsableId: vers(() => enseignants.id), archiveLe: horodatage(),
@@ -212,6 +214,8 @@ export const justificatifs = pgTable('justificatifs', {
   motifDecision: text(), traitePar: vers(() => utilisateurs.id), traiteLe: horodatage(), deposeLe: creeLe(),
   /** Code de suivi d'origine lorsque la demande vient du portail étudiant : garantit un import sans doublon. */
   codePortail: text().unique(),
+  /** Pièces remplacées lors d'un complément : elles restent consultables. */
+  piecesAnterieures: jsonb().$type<{ id: string; nom: string }[]>().notNull().default([]),
 }, (t) => [check('justificatif_dates', sql`${t.au} >= ${t.du}`), index().on(t.etudiantId), index().on(t.statut)]);
 export const justificatifHistorique = pgTable('justificatif_historique', {
   id: id(), justificatifId: vers(() => justificatifs.id).notNull(), statut: statutJustificatif().notNull(), motif: text(), par: vers(() => utilisateurs.id), le: creeLe(),
@@ -227,7 +231,8 @@ export const absencesEnseignants = pgTable('absences_enseignants', {
   id: id(), enseignantId: vers(() => enseignants.id).notNull(), seanceId: vers(() => seances.id).notNull().unique(), prevue: boolean().notNull().default(false),
   origine: text().notNull(), statut: statutAbsenceEns().notNull(),
   /** Champs confidentiels : exposés seulement à l'intéressé et aux titulaires de `absences_ens.confidentiel`. */
-  motifConfidentiel: text(), fichierId: uuid().references(() => fichiers.id),
+  motifConfidentiel: text(), fichierId: uuid().references(() => fichiers.id), piecesAnterieures: jsonb().$type<{ id: string; nom: string }[]>().notNull().default([]),
+  decisionsAnterieures: jsonb().$type<{ statut: string; motif: string | null; le: string }[]>().notNull().default([]),
   signalePar: vers(() => utilisateurs.id).notNull(), signaleLe: creeLe(), decidePar: vers(() => utilisateurs.id), decideLe: horodatage(), decisionMotif: text(),
 }, (t) => [index().on(t.enseignantId), check('absence_ens_origine', sql`${t.origine} in ('declaree', 'constatee')`)]);
 export const recuperations = pgTable('recuperations', {
@@ -355,5 +360,5 @@ export const demandes = pgTable('demandes', {
 }, (t) => [index().on(t.statut)]);
 export const notifications = pgTable('notifications', {
   id: id(), utilisateurId: vers(() => utilisateurs.id, 'cascade').notNull(), type: text().notNull(), titre: text().notNull(), corps: text().notNull().default(''), lien: text(),
-  creeLe: creeLe(), lueLe: horodatage(), courrielLe: horodatage(),
+  creeLe: creeLe(), lueLe: horodatage(), courrielLe: horodatage(), courrielEssais: integer().notNull().default(0),
 }, (t) => [index().on(t.utilisateurId, t.lueLe)]);

@@ -4,12 +4,14 @@
  * documentation OpenAPI sont assurés ici, une seule fois.
  */
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { getCookie } from 'hono/cookie';
 import { z, ZodError, type ZodType } from 'zod';
 import { db, type Tx } from '../db';
 import { journaliser, type Contexte } from './audit';
 import { COOKIE, lireSession, peut, type Utilisateur } from './auth';
 import { ErreurMetier, refus } from './erreurs';
+import { TAILLE_MAX } from './fichiers';
 import type { Permission } from './permissions';
 
 export type Acces = Permission | Permission[] | 'connecte' | 'public';
@@ -44,12 +46,15 @@ function controlerOrigine(c: Context) {
 }
 
 const TAILLE_MAX_JSON = 2 * 1024 * 1024;
+/** Limite appliquée pendant la lecture du corps, même sans Content-Length : rien n'est accumulé au-delà. */
+const limiter = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ erreur: 'Requête trop volumineuse.' }, 413) });
+const LIMITE_JSON = limiter(TAILLE_MAX_JSON), LIMITE_FORMULAIRE = limiter(TAILLE_MAX + 512 * 1024);
 
 export function route<C extends ZodType = ZodType<unknown>, Q extends ZodType = ZodType<Record<string, string>>>(
   methode: Methode, chemin: string, def: Definition<C, Q>, traiter: (a: Appel<z.output<C>, z.output<Q>>) => Promise<unknown>,
 ) {
   ROUTES.push({ methode, chemin, perm: def.perm, resume: def.resume, corps: def.corps, q: def.q, formulaire: def.formulaire });
-  app.on(methode.toUpperCase(), chemin, async (c) => {
+  app.on(methode.toUpperCase(), chemin, def.formulaire ? LIMITE_FORMULAIRE : LIMITE_JSON, async (c) => {
     const ip = adresseIp(c);
     if (methode !== 'get') controlerOrigine(c);
     const u = await lireSession(getCookie(c, COOKIE));
@@ -63,7 +68,6 @@ export function route<C extends ZodType = ZodType<unknown>, Q extends ZodType = 
     }
     let corps: unknown;
     if (def.corps) {
-      if (Number(c.req.header('content-length') ?? 0) > TAILLE_MAX_JSON) throw new ErreurMetier(413, 'Requête trop volumineuse.');
       corps = def.corps.parse(await c.req.json().catch(() => { throw new ErreurMetier(400, 'Corps JSON attendu.'); }));
     }
     const q = def.q ? def.q.parse(c.req.query()) : c.req.query();

@@ -34,7 +34,13 @@ const zEvaluation = z.object({
   semestreId: zId, moduleId: zId, promotionId: zId, groupeId: zIdOpt, type: z.enum(['CC', 'TP', 'EXAMEN', 'RATTRAPAGE']), date: zDate, debut: zHeure, fin: zHeure, poids: z.coerce.number().positive().max(20), responsableId: zId,
   salleIds: z.array(zId).max(20), surveillants: z.array(z.object({ enseignantId: zId, salleId: zId })).max(60),
 }).refine((x) => x.fin > x.debut, { path: ['fin'], message: "L'heure de fin précède l'heure de début." });
+/** Session normale clôturée : seul le rattrapage reste ouvert. Rattrapage clôturé : tout est figé. */
+async function verifierSessionOuverte(tx: Tx, e: { promotionId: number; semestreId: number; type: string }) {
+  if (await ligne(tx, sql`select 1 from deliberations where promotion_id = ${e.promotionId} and semestre_id = ${e.semestreId} and cloturee_le is not null and (rattrapage or ${e.type} <> 'RATTRAPAGE')`))
+    throw conflit('La délibération de cette session est clôturée : ses évaluations et ses notes ne changent plus dans l’application.');
+}
 async function controlerEvaluation(tx: Tx, x: z.output<typeof zEvaluation>, id?: number) {
+  await verifierSessionOuverte(tx, x);
   await verifierCoherence(tx, { ...x, type: 'COURS' });
   if (new Set(x.surveillants.map((v) => v.enseignantId)).size !== x.surveillants.length) throw invalide('Un surveillant figure deux fois.');
   if (x.surveillants.some((v) => !x.salleIds.includes(v.salleId))) throw invalide("Un surveillant est affecté à une salle qui n'est pas retenue.");
@@ -58,6 +64,11 @@ async function convoquer(tx: Tx, id: number, x: z.output<typeof zEvaluation>, ti
   const l = await lignes(tx, sql`select u.id from utilisateurs u where u.actif and (u.etudiant_id in (select id from (${convoquesA(id)}) z) or u.enseignant_id in (select enseignant_id from surveillances where evaluation_id = ${id}))`);
   await notifier(tx, l.map((v) => v.id), { type: 'examen', titre: `${titre} : ${m.intitule}`, corps: `Le ${x.date.split('-').reverse().join('/')} de ${x.debut} à ${x.fin}.`, lien: '/examens' });
 }
+async function prevenirSurveillants(tx: Tx, enseignants: number[], titre: string, x: { date: string; debut: string }) {
+  const comptes: (number | null)[] = [];
+  for (const enseignantId of enseignants) comptes.push(await compteDe(tx, { enseignantId }));
+  await notifier(tx, comptes, { type: 'examen', titre, corps: `Évaluation du ${x.date.split('-').reverse().join('/')} à ${x.debut}.`, lien: '/examens' });
+}
 route('post', '/evaluations', { perm: 'examens.gerer', resume: 'Programmer une évaluation (contrôle des conflits)', corps: zEvaluation }, async ({ tx, corps, audit }) => {
   await tx.execute(sql`select pg_advisory_xact_lock(7302, 0)`);
   await controlerEvaluation(tx, corps);
@@ -74,18 +85,28 @@ route('patch', '/evaluations/:id', { perm: 'examens.gerer', resume: 'Modifier un
   exiger(avant, 'Évaluation');
   if (avant.statut !== 'planifiee') throw conflit('Une évaluation validée ou annulée ne se modifie plus.');
   if ((avant.moduleId !== corps.moduleId || avant.promotionId !== corps.promotionId || avant.groupeId !== corps.groupeId) && (await ligne(tx, sql`select 1 from notes where evaluation_id = ${id} limit 1`))) throw conflit('Des notes sont déjà saisies : le module et le public ne peuvent plus changer.');
+  await verifierSessionOuverte(tx, avant);
   await controlerEvaluation(tx, corps, id);
+  const sallesAvant = (await lignes(tx, sql`select salle_id from evaluation_salles where evaluation_id = ${id}`)).map((v) => v.salle_id as number).sort().join();
+  const surveillantsAvant = new Map((await lignes(tx, sql`select enseignant_id, salle_id from surveillances where evaluation_id = ${id}`)).map((v) => [v.enseignant_id as number, v.salle_id as number]));
   const { salleIds: _s, surveillants: _v, ...x } = corps;
   await tx.update(s.evaluations).set(x).where(eq(s.evaluations.id, id));
   await ecrireSalles(tx, id, corps);
   await audit('modifie', 'evaluation', id, { avant, apres: x });
-  if (avant.date !== x.date || avant.debut !== x.debut) await convoquer(tx, id, corps, 'Changement de date');
+  // Les absences déjà saisies sont réexaminées à la nouvelle date.
+  if (avant.date !== x.date) for (const n of await lignes(tx, sql`select id, etudiant_id from notes where evaluation_id = ${id} and absent`))
+    await tx.update(s.notes).set({ justification: await etatAbsence(tx, n.etudiant_id, x.date) }).where(eq(s.notes.id, n.id));
+  const heure = (h: string) => h.slice(0, 5), date = avant.date !== x.date || heure(avant.debut) !== heure(x.debut);
+  if (date || heure(avant.fin) !== heure(x.fin) || sallesAvant !== [...new Set(corps.salleIds)].sort().join()) await convoquer(tx, id, corps, date ? 'Changement de date' : 'Évaluation modifiée');
+  else await prevenirSurveillants(tx, corps.surveillants.filter((v) => surveillantsAvant.get(v.enseignantId) !== v.salleId).map((v) => v.enseignantId), 'Une surveillance vous est attribuée', corps);
+  const retires = [...surveillantsAvant.keys()].filter((e) => !corps.surveillants.some((v) => v.enseignantId === e));
+  await prevenirSurveillants(tx, retires, 'Vous n’assurez plus cette surveillance', corps);
 });
 route('post', '/evaluations/:id/annuler', { perm: 'examens.gerer', resume: 'Annuler une évaluation', corps: z.object({ motif: zMotif }) }, async ({ tx, id, corps, audit }) => {
   const [e] = await tx.update(s.evaluations).set({ statut: 'annulee' }).where(and(eq(s.evaluations.id, id), eq(s.evaluations.statut, 'planifiee'))).returning();
   if (!e) throw conflit('Seule une évaluation planifiée peut être annulée.');
   await audit('annule', 'evaluation', id, corps);
-  const l = await lignes(tx, sql`select u.id from utilisateurs u where u.etudiant_id in (select id from (${convoquesA(id)}) z)`);
+  const l = await lignes(tx, sql`select u.id from utilisateurs u where u.actif and (u.etudiant_id in (select id from (${convoquesA(id)}) z) or u.enseignant_id in (select enseignant_id from surveillances where evaluation_id = ${id}))`);
   await notifier(tx, l.map((v) => v.id), { type: 'examen', titre: 'Une évaluation est annulée', corps: corps.motif, lien: '/examens' });
 });
 async function evaluationVisible(tx: Tx, u: Utilisateur, id: number): Promise<Ligne> {
@@ -136,6 +157,7 @@ route('post', '/evaluations/:id/valider', { perm: 'examens.valider', resume: 'Va
   const [e] = await tx.select().from(s.evaluations).where(eq(s.evaluations.id, id)).for('update');
   exiger(e, 'Évaluation');
   if (e.statut !== 'planifiee') throw conflit('Cette évaluation est déjà validée ou annulée.');
+  await verifierSessionOuverte(tx, e);
   const manquants = await lignes(tx, sql`select l.nom from (${convoquesA(id)}) l left join notes n on n.evaluation_id = ${id} and n.etudiant_id = l.id where n.id is null or (n.valeur is null and not n.absent)`);
   const notees = (await ligne(tx, sql`select count(*) as n from notes where evaluation_id = ${id}`))!.n;
   if (!notees) throw conflit('Aucune note saisie.');
@@ -151,7 +173,7 @@ route('post', '/notes/:id/correction', { perm: 'examens.corriger', resume: 'Corr
   const [e] = await tx.select().from(s.evaluations).where(eq(s.evaluations.id, n.evaluationId));
   if (e.statut !== 'validee') throw conflit("L'évaluation n'est pas validée : l'enseignant peut encore modifier la note.");
   if ((corps.valeur === null) !== corps.absent) throw invalide('Indiquez une note, ou l’absence.');
-  if (await ligne(tx, sql`select 1 from deliberations where promotion_id = ${e.promotionId} and semestre_id = ${e.semestreId} and cloturee_le is not null`)) throw conflit('La délibération est clôturée : cette note ne peut plus être corrigée dans l’application.');
+  await verifierSessionOuverte(tx, e);
   const { motif, ...x } = corps;
   await tx.update(s.notes).set({ ...x, justification: x.absent ? await etatAbsence(tx, n.etudiantId, e.date) : null }).where(eq(s.notes.id, id));
   await tx.insert(s.noteHistorique).values({ noteId: id, ancienne: { valeur: n.valeur, absent: n.absent }, nouvelle: x, motif, apresValidation: true, par: u.id });

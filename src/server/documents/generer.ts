@@ -129,7 +129,8 @@ export const MODELES: Record<string, Modele> = {
       let debut = 0, liste = inscrits;
       const salle = p.salleId ? salles.find((x) => x.id === p.salleId) : salles.length === 1 ? salles[0] : null;
       if (p.salleId && !salle) throw invalide("Cette salle n'est pas retenue pour l'évaluation.");
-      if (salle) for (const x of salles) { if (x.id === salle.id) { liste = inscrits.slice(debut, debut + x.capacite); break; } debut += x.capacite; }
+      // La dernière salle reçoit tous les étudiants restants : aucun nom n'est omis, même au-delà des places prévues.
+      if (salle) for (const [i, x] of salles.entries()) { if (x.id === salle.id) { liste = i === salles.length - 1 ? inscrits.slice(debut) : inscrits.slice(debut, debut + x.capacite); break; } debut += x.capacite; }
       const demi = Math.ceil(liste.length / 2), num = (i: number) => String(debut + i + 1).padStart(2, '0');
       return { nom: `Emargement_${e.promotion}_${e.date}`, valeurs: { impair: e.numero === 1 ? '☑' : '☐', pair: e.numero === 2 ? '☑' : '☐', normale: e.type === 'RATTRAPAGE' ? '☐' : '☑', rattrapage: e.type === 'RATTRAPAGE' ? '☑' : '☐', date: fr(e.date), debut: e.debut, fin: e.fin, salle: salle?.code ?? salles.map((x) => x.code).join(', '), specialite: e.intitule, niveau: e.niveau, module: e.module, lignes: Array.from({ length: demi }, (_, i) => ({ a: num(i), nomA: liste[i].nom, b: liste[demi + i] ? num(demi + i) : '', nomB: liste[demi + i]?.nom ?? '' })) } };
     },
@@ -202,7 +203,7 @@ export const MODELES: Record<string, Modele> = {
     },
   },
 };
-void zDate;
+
 
 export function remplir(modele: Buffer, valeurs: Ligne): Buffer {
   const d = new Docxtemplater(new PizZip(modele), { paragraphLoop: true, linebreaks: true, nullGetter: () => '' });

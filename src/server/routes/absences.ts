@@ -186,7 +186,12 @@ route('post', '/justificatifs/:id/decision', { perm: 'justificatifs.traiter', re
   await tx.update(s.justificatifs).set({ statut: corps.statut, motifDecision: corps.motif, traitePar: u.id, traiteLe: new Date() }).where(eq(s.justificatifs.id, id));
   await tx.insert(s.justificatifHistorique).values({ justificatifId: id, statut: corps.statut, motif: corps.motif, par: u.id });
   // Révision d'une acceptation : les absences qu'elle couvrait redeviennent à statuer.
-  if (j.statut === 'accepte') await tx.execute(sql`update presences set justification = 'en_attente' where justificatif_id = ${id} and statut = 'absent'`);
+  // Celles qu'un autre justificatif accepté couvre aussi restent justifiées.
+  if (j.statut === 'accepte') {
+    const seulAppui = sql`p.etudiant_id = ${j.etudiantId} and p.justification = 'justifiee' and x.date between ${j.du} and ${j.au} and not exists (select 1 from justificatifs k where k.etudiant_id = ${j.etudiantId} and k.id <> ${id} and k.statut = 'accepte' and x.date between k.du and k.au)`;
+    await tx.execute(sql`update presences p set justification = 'en_attente' from seances x where x.id = p.seance_id and ${seulAppui}`);
+    await tx.execute(sql`update notes p set justification = 'en_attente' from evaluations x where x.id = p.evaluation_id and ${seulAppui}`);
+  }
   const touchees = await appliquer(tx, j, corps.statut === 'accepte' ? 'justifiee' : corps.statut === 'refuse' ? 'non_justifiee' : 'en_attente');
   if (corps.statut === 'refuse') for (const m of new Set(touchees.map((t) => t.module_id as number))) await verifierSeuils(tx, j.etudiantId, m);
   await audit('decision', 'justificatif', id, { avant: j.statut, apres: corps.statut });
@@ -201,7 +206,8 @@ route('post', '/justificatifs/:id/complement', { perm: 'justificatifs.deposer', 
   const f = await c.req.formData();
   const commentaire = zTexte(1000).parse(f.get('commentaire'));
   const fichier = await enregistrerFichier(tx, f.get('fichier'), 'justificatif', u.id);
-  await tx.update(s.justificatifs).set({ statut: 'en_attente', commentaire, ...(fichier ? { fichierId: fichier.id } : {}) }).where(eq(s.justificatifs.id, id));
+  const anterieures = j.fichier_id ? [...j.pieces_anterieures, { id: j.fichier_id, nom: j.fichier_nom }] : j.pieces_anterieures;
+  await tx.update(s.justificatifs).set({ statut: 'en_attente', commentaire, ...(fichier ? { fichierId: fichier.id, piecesAnterieures: anterieures } : {}) }).where(eq(s.justificatifs.id, id));
   await tx.insert(s.justificatifHistorique).values({ justificatifId: id, statut: 'en_attente', motif: `Complément : ${commentaire}`, par: u.id });
   await audit('complement', 'justificatif', id);
   await notifier(tx, await avecPermission(tx, 'justificatifs.traiter'), { type: 'justificatif', titre: 'Un complément a été déposé', lien: `/justificatifs/${id}` });

@@ -1,13 +1,13 @@
 'use client';
 import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Archive, Pencil, Plus, Upload } from 'lucide-react';
 import { libelle } from '@/partage/libelles';
 import { JOURS } from '@/server/services/edt-regles';
 import { date, heure, moment, nombre, useApi, type Donnee } from '@/ui/api';
 import { Avis, Badge, Bloc, Bouton, Charge, Entete, Fiche, Onglets, Table, useSession } from '@/ui/base';
 import { useActions, type Champ } from '@/ui/formulaire';
-import { Liste } from '@/ui/liste';
+import { FILTRE_ARCHIVES, Liste } from '@/ui/liste';
 import { CH, choix, FILTRE_GROUPE, FILTRE_PROMOTION, garder, TYPES_SEANCE } from './commun';
 
 const ETUDIANT: Champ[] = [
@@ -20,7 +20,7 @@ function ApercuImport({ r, enregistrer }: { r: Donnee; enregistrer: () => void }
   return (
     <>
       <p className="mb-3"><b className="font-semibold">{r.nouveaux}</b> à créer, <b className="font-semibold">{r.existants}</b> déjà connus, <b className="font-semibold">{r.erreurs}</b> en erreur. Les lignes en erreur ne seront pas enregistrées.</p>
-      <div className="mb-4 max-h-96 overflow-auto rounded border border-trait"><Table vide="Fichier vide." lignes={r.lignes} colonnes={[['Ligne', (l) => l.numero, 'nombre'], ['Matricule', (l) => l.matricule], ['Nom et prénom', (l) => `${l.nom} ${l.prenom}`], ['Groupe', (l) => l.groupe], ['Résultat', (l) => l.etat === 'erreur' ? <span className="text-rouge">{l.erreurs.join('. ')}</span> : <Badge ton={l.etat === 'nouveau' ? 'vert' : 'neutre'}>{l.etat === 'nouveau' ? 'À créer' : 'Déjà connu'}</Badge>]]} /></div>
+      <div className="mb-4 max-h-96 overflow-auto rounded border border-trait"><Table vide="Fichier vide." lignes={r.lignes} colonnes={[['Ligne', (l) => l.numero, 'nombre'], ['Matricule', (l) => l.matricule], ['Nom et prénom', (l) => `${l.nom} ${l.prenom}`], ['Groupe', (l) => l.groupe], ['Résultat', (l) => l.etat === 'erreur' ? <span className="text-rouge">{l.erreurs.join('. ')}</span> : <><Badge ton={l.etat === 'nouveau' ? 'vert' : 'neutre'}>{l.etat === 'nouveau' ? 'À créer' : 'Déjà connu'}</Badge>{l.avertissements.length > 0 && <span className="ml-2 text-ambre">{l.avertissements.join('. ')}</span>}</>]]} /></div>
       <div className="flex justify-end"><Bouton ton="principal" disabled={!(r.nouveaux + r.existants)} onClick={enregistrer}>Enregistrer {r.nouveaux + r.existants} étudiants</Bouton></div>
     </>
   );
@@ -39,7 +39,7 @@ export function Etudiants() {
         {peut('etudiants.importer') && <Bouton icone={Upload} onClick={importer}>Importer une liste</Bouton>}
         {peut('etudiants.creer') && <Bouton ton="principal" icone={Plus} onClick={() => ouvrir({ titre: 'Nouvel étudiant', bouton: 'Créer la fiche', chemin: '/etudiants', champs: [...ETUDIANT, CH.promotion, { ...CH.groupe, vide: 'Sans groupe' }], succes: 'Fiche créée', apres: (r) => routeur.push(`/etudiants/${r.id}`) })}>Nouvel étudiant</Bouton>}
       </Entete>
-      <Liste nom="etudiants" lien={(l) => `/etudiants/${l.id}`} lienSur="nom" filtres={[FILTRE_PROMOTION, FILTRE_GROUPE, { cle: 'statut', label: 'Statut', choix: choix('inscrit', 'redoublant', 'conge', 'abandon', 'exclu', 'diplome') }]} vide="Aucun étudiant. Créez une fiche ou importez une liste." />
+      <Liste nom="etudiants" lien={(l) => `/etudiants/${l.id}`} lienSur="nom" filtres={[FILTRE_PROMOTION, FILTRE_GROUPE, { cle: 'statut', label: 'Statut', choix: choix('inscrit', 'redoublant', 'conge', 'abandon', 'exclu', 'diplome') }, FILTRE_ARCHIVES]} vide="Aucun étudiant. Créez une fiche ou importez une liste." />
     </>
   );
 }
@@ -48,7 +48,7 @@ function Confirmation({ r, v }: { r: Donnee; v: Donnee }) {
   return <ApercuImport r={r} enregistrer={async () => { const f = new FormData(); f.set('promotionId', v.promotionId); f.set('fichier', v.fichier); f.set('confirmer', 'true'); if (await agir('POST', '/etudiants/import', f, 'Liste importée')) fermer(); }} />;
 }
 export function Etudiant() {
-  const { id } = useParams<{ id: string }>(), { peut } = useSession(), { ouvrir } = useActions(), routeur = useRouter();
+  const { id } = useParams<{ id: string }>(), { peut } = useSession(), { ouvrir, confirmer } = useActions(), routeur = useRouter();
   return <Charge r={useApi(`/etudiants/${id}`)}>{(e) => {
     const i = e.inscriptions[0];
     return (
@@ -59,6 +59,7 @@ export function Etudiant() {
             <Bouton onClick={() => ouvrir({ titre: 'Inscription et groupe', chemin: `/etudiants/${id}/inscription`, bouton: 'Enregistrer l’inscription', succes: 'Inscription enregistrée', valeurs: { promotionId: i?.promotionId, groupeId: i?.groupeId, statut: i?.statut ?? 'inscrit' }, champs: [CH.promotion, { ...CH.groupe, vide: 'Sans groupe' }, { cle: 'statut', label: 'Statut', type: 'choix', requis: true, choix: choix('inscrit', 'redoublant', 'conge', 'abandon', 'exclu', 'diplome') }, CH.motif] })}>Inscription et groupe</Bouton>
           </>}
           {peut('etudiants.archiver') && !e.archiveLe && <Bouton ton="danger" icone={Archive} onClick={() => ouvrir({ titre: 'Archiver ce dossier', chemin: `/etudiants/${id}/archiver`, bouton: 'Archiver le dossier', danger: true, champs: [CH.motif], intro: <p className="mb-4">Le dossier sort des listes courantes et le compte de l’étudiant est désactivé. L’historique est conservé.</p>, succes: 'Dossier archivé', apres: () => routeur.push('/etudiants') })}>Archiver</Bouton>}
+          {peut('etudiants.archiver') && e.archiveLe && <Bouton onClick={() => confirmer({ titre: 'Restaurer ce dossier', texte: 'Le dossier réapparaît dans les listes. Le compte de l’étudiant reste désactivé jusqu’à sa réactivation par l’administrateur.', bouton: 'Restaurer', chemin: `/etudiants/${id}/restaurer`, succes: 'Dossier restauré' })}>Restaurer</Bouton>}
         </Entete>
         <div className="grid gap-4 lg:grid-cols-2">
           <Bloc titre="Identité"><Fiche lignes={[['Nom en arabe', [e.nomAr, e.prenomAr].filter(Boolean).join(' ')], ['Naissance', [date(e.dateNaissance), e.lieuNaissance].filter(Boolean).join(', ')], ['Courriel', e.email], ['Téléphone', e.telephone]]} /></Bloc>
@@ -86,7 +87,7 @@ export function Enseignants() {
         {peut('enseignants.creer') && <Bouton ton="principal" icone={Plus} onClick={() => ouvrir({ titre: 'Nouvel enseignant', chemin: '/enseignants', bouton: 'Créer la fiche', champs: ENSEIGNANT, valeurs: { statut: 'permanent' }, succes: 'Fiche créée', apres: (r) => routeur.push(`/enseignants/${r.id}`) })}>Nouvel enseignant</Bouton>}
       </Entete>
       <Onglets onglets={[
-        { cle: 'liste', titre: 'Enseignants', contenu: () => <Liste nom="enseignants" lien={(l) => `/enseignants/${l.id}`} lienSur="nom" filtres={[{ cle: 'statut', label: 'Statut', choix: choix('permanent', 'vacataire') }]} /> },
+        { cle: 'liste', titre: 'Enseignants', contenu: () => <Liste nom="enseignants" lien={(l) => `/enseignants/${l.id}`} lienSur="nom" filtres={[{ cle: 'statut', label: 'Statut', choix: choix('permanent', 'vacataire') }, FILTRE_ARCHIVES]} /> },
         { cle: 'charges', titre: 'État des charges', si: peut('charges.consulter'), contenu: () => <><label className="mb-3 flex items-center gap-2">Semestre<select className="saisie max-w-60" value={actif} onChange={(e) => setChoisi(e.target.value)}>{(sem?.options ?? []).map((s: Donnee) => <option key={s.id} value={s.id}>{s.libelle}</option>)}</select></label>{actif && <Liste key={actif} nom="charges" fixes={{ semestre_id: actif }} lien={(l) => `/enseignants/${l.id}`} filtres={[{ cle: 'statut', label: 'Statut', choix: choix('permanent', 'vacataire') }]} />}</> },
         { cle: 'affectations', titre: 'Affectations', si: peut('charges.consulter'), contenu: () => <Liste nom="affectations" filtres={[{ cle: 'semestre_id', label: 'Semestre', source: 'semestres' }, FILTRE_PROMOTION, { cle: 'enseignant_id', label: 'Enseignant', source: 'enseignants' }, { cle: 'type', label: 'Type', choix: TYPES_SEANCE }]}
           actions={peut('charges.modifier') ? (l) => <><Bouton petit onClick={() => ouvrir({ titre: 'Modifier l’affectation', methode: 'PATCH', chemin: `/affectations/${l.id}`, bouton: 'Enregistrer', champs: AFFECTATION, succes: 'Affectation enregistrée', valeurs: { semestreId: l.semestre_id, enseignantId: l.enseignant_id, moduleId: l.module_id, type: l.type, promotionId: l.promotion_id, groupeId: l.groupe_id, seancesSemaine: l.seances_semaine } })}>Modifier</Bouton><Bouton petit ton="danger" onClick={() => confirmer({ titre: 'Retirer cette affectation', texte: `${l.enseignant} n’assurera plus « ${l.module} » (${l.type}, ${l.groupe}). L’emploi du temps déjà placé n’est pas modifié.`, bouton: 'Retirer', danger: true, chemin: `/affectations/${l.id}/archiver`, succes: 'Affectation retirée' })}>Retirer</Bouton></> : undefined} /> },
@@ -104,12 +105,13 @@ function Indisponibilites({ id, e, modifiable }: { id: string; e: Donnee; modifi
   );
 }
 export function Enseignant() {
-  const { id } = useParams<{ id: string }>(), { u, peut } = useSession(), { ouvrir } = useActions(), routeur = useRouter(), soi = u.enseignantId === Number(id);
+  const { id } = useParams<{ id: string }>(), { u, peut } = useSession(), { ouvrir, confirmer } = useActions(), routeur = useRouter(), soi = u.enseignantId === Number(id);
   return <Charge r={useApi(`/enseignants/${id}`)}>{(e) => (
     <>
       <Entete retour={peut('enseignants.consulter') ? ['/enseignants', 'Enseignants et charges'] : undefined} titre={`${e.nom} ${e.prenom}`} sous={<>{e.grade}<Badge code={e.statut} />{e.archiveLe && <Badge ton="ambre">Archivé</Badge>}</>}>
         {peut('enseignants.modifier') && !e.archiveLe && <Bouton icone={Pencil} onClick={() => ouvrir({ titre: 'Modifier la fiche', methode: 'PATCH', chemin: `/enseignants/${id}`, champs: ENSEIGNANT, valeurs: garder(e, ...cles(ENSEIGNANT)), bouton: 'Enregistrer', succes: 'Fiche enregistrée' })}>Modifier</Bouton>}
         {peut('enseignants.archiver') && !e.archiveLe && <Bouton ton="danger" icone={Archive} onClick={() => ouvrir({ titre: 'Archiver cette fiche', chemin: `/enseignants/${id}/archiver`, bouton: 'Archiver la fiche', danger: true, champs: [CH.motif], succes: 'Fiche archivée', apres: () => routeur.push('/enseignants') })}>Archiver</Bouton>}
+        {peut('enseignants.archiver') && e.archiveLe && <Bouton onClick={() => confirmer({ titre: 'Restaurer cette fiche', texte: 'La fiche réapparaît dans les listes. Le compte de l’enseignant reste désactivé jusqu’à sa réactivation par l’administrateur.', bouton: 'Restaurer', chemin: `/enseignants/${id}/restaurer`, succes: 'Fiche restaurée' })}>Restaurer</Bouton>}
       </Entete>
       <div className="grid gap-4 lg:grid-cols-2">
         <Bloc titre="Fiche"><Fiche lignes={[['Matricule', e.matricule], ['Nom en arabe', [e.nomAr, e.prenomAr].filter(Boolean).join(' ')], ['Spécialité', e.specialite], ['Courriel', e.email], ['Téléphone', e.telephone], ['Charge statutaire', e.chargeStatutaire && `${nombre(e.chargeStatutaire)} h éq. TD par semaine`]]} /></Bloc>
@@ -135,10 +137,14 @@ const REFS: { cle: string; titre: string; un: string; champs: Champ[]; valeurs?:
   { cle: 'specialites', titre: 'Spécialités', un: 'une spécialité', champs: [{ cle: 'code', label: 'Code', requis: true }, CYCLE, { cle: 'intitule', label: 'Intitulé', requis: true, large: true }, { cle: 'intituleAr', label: 'Intitulé en arabe' }, { cle: 'responsableId', label: 'Responsable de filière', type: 'choix', source: 'enseignants' }] },
   { cle: 'niveaux', titre: 'Niveaux', un: 'un niveau', champs: [{ cle: 'code', label: 'Code', requis: true }, { cle: 'libelle', label: 'Libellé', requis: true }, CYCLE, n('ordre', 'Ordre d’affichage', 50)] },
   { cle: 'annees', titre: 'Années', un: 'une année universitaire', champs: [{ cle: 'libelle', label: 'Année', requis: true, aide: 'Par exemple 2026/2027' }, { cle: 'debut', label: 'Début', type: 'date', requis: true }, { cle: 'fin', label: 'Fin', type: 'date', requis: true }, { cle: 'active', label: 'Année en cours', type: 'case' }] },
-  { cle: 'semestres', titre: 'Semestres', un: 'un semestre', champs: [{ cle: 'anneeId', label: 'Année universitaire', type: 'choix', source: 'annees', requis: true }, { cle: 'numero', label: 'Semestre', type: 'choix', choix: [[1, 'Semestre 1'], [2, 'Semestre 2']], requis: true }, { cle: 'debut', label: 'Début', type: 'date', requis: true }, { cle: 'fin', label: 'Fin', type: 'date', requis: true }, { cle: 'actif', label: 'Semestre en cours', type: 'case' }] },
+  { cle: 'semestres', titre: 'Semestres', un: 'un semestre', champs: [{ cle: 'anneeId', label: 'Année universitaire', type: 'choix', source: 'annees', requis: true }, { cle: 'numero', label: 'Semestre', type: 'choix', choix: [[1, 'Semestre 1'], [2, 'Semestre 2']], requis: true }, { cle: 'debut', label: 'Début', type: 'date', requis: true }, { cle: 'finCours', label: 'Dernier jour des cours', type: 'date', aide: 'Facultatif : ensuite, aucune séance hebdomadaire n’occupe la période d’examens.' }, { cle: 'fin', label: 'Fin', type: 'date', requis: true }, { cle: 'actif', label: 'Semestre en cours', type: 'case' }] },
   { cle: 'creneaux', titre: 'Créneaux', un: 'un créneau', aide: 'Modifier un créneau change l’heure de toutes les séances qui l’utilisent, y compris passées.', champs: [n('ordre', 'Ordre dans la journée', 12), { cle: 'debut', label: 'Début', type: 'heure', requis: true }, { cle: 'fin', label: 'Fin', type: 'heure', requis: true }] },
   { cle: 'feries', titre: 'Jours fériés', un: 'un jour férié', aide: 'Aucune séance n’est créée ces jours-là. Les fêtes religieuses sont à saisir chaque année, une fois leur date officielle connue.', champs: [{ cle: 'date', label: 'Date', type: 'date', requis: true }, { cle: 'libelle', label: 'Libellé', requis: true }] },
 ];
+const FILTRES_REF: Record<string, NonNullable<ComponentProps<typeof Liste>['filtres']>> = {
+  modules: [{ cle: 'niveauId', label: 'Niveau', source: 'niveaux' }, { cle: 'specialiteId', label: 'Spécialité', source: 'specialites' }, { cle: 'semestre', label: 'Semestre', choix: [[1, '1'], [2, '2']] }],
+  groupes: [{ cle: 'promotionId', label: 'Promotion', source: 'promotions' }],
+};
 export function Referentiels() {
   const { peut } = useSession(), { ouvrir, confirmer } = useActions();
   return (
@@ -147,8 +153,8 @@ export function Referentiels() {
       <Onglets onglets={REFS.map((r) => ({ cle: r.cle, titre: r.titre, contenu: () => (
         <>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><p className="max-w-2xl text-gris">{r.aide}</p>{peut('referentiels.modifier') && <Bouton ton="principal" icone={Plus} onClick={() => ouvrir({ titre: `Ajouter ${r.un}`, chemin: `/${r.cle}`, champs: r.champs, valeurs: r.valeurs, bouton: 'Ajouter', succes: 'Ajout enregistré' })}>Ajouter {r.un}</Bouton>}</div>
-          <Liste key={r.cle} nom={r.cle} filtres={r.cle === 'modules' ? [{ cle: 'niveauId', label: 'Niveau', source: 'niveaux' }, { cle: 'specialiteId', label: 'Spécialité', source: 'specialites' }, { cle: 'semestre', label: 'Semestre', choix: [[1, '1'], [2, '2']] }] : r.cle === 'groupes' ? [{ cle: 'promotionId', label: 'Promotion', source: 'promotions' }] : []}
-            actions={(l) => <>
+          <Liste key={r.cle} nom={r.cle} filtres={[...(FILTRES_REF[r.cle] ?? []), FILTRE_ARCHIVES]}
+            actions={(l) => l.archivee ? peut('referentiels.archiver') && <Bouton petit onClick={() => confirmer({ titre: `Restaurer ${r.un}`, texte: 'Cet élément sera de nouveau proposé dans les formulaires.', bouton: 'Restaurer', chemin: `/${r.cle}/${l.id}/restaurer`, succes: 'Élément restauré' })}>Restaurer</Bouton> : <>
               {peut('referentiels.modifier') && <Bouton petit onClick={() => ouvrir({ titre: 'Modifier', methode: 'PATCH', chemin: `/${r.cle}/${l.id}`, champs: r.champs, valeurs: Object.fromEntries(r.champs.map((c) => [c.cle, c.type === 'heure' ? heure(l[c.cle]) : l[c.cle]])), bouton: 'Enregistrer', succes: 'Modification enregistrée', intro: r.cle === 'creneaux' ? <Avis ton="ambre">{r.aide}</Avis> : undefined })}>Modifier</Bouton>}
               {peut('referentiels.archiver') && <Bouton petit ton="danger" onClick={() => confirmer({ titre: `Archiver ${r.un}`, texte: 'Cet élément ne sera plus proposé dans les formulaires. Les données qui l’utilisent restent intactes.', bouton: 'Archiver', danger: true, chemin: `/${r.cle}/${l.id}/archiver`, succes: 'Élément archivé' })}>Archiver</Bouton>}
             </>} />
