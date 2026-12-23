@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "infodept", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3100 },
+    { "name": "infodept-production", "runtimeExecutable": "npm", "runtimeArgs": ["start"], "port": 3100 }
+  ]
+}

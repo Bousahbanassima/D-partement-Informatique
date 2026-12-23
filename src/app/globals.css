@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-sans-arabic/400.css';
+@import '@fontsource/ibm-plex-sans-arabic/600.css';
+
+@theme {
+  --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --color-marine: #12325b;
+  --color-marine-2: #1c4577;
+  --color-bleu: #1f5fa8;
+  --color-bleu-fonce: #174a85;
+  --color-bleu-pale: #e9f1fa;
+  --color-fond: #f4f6f9;
+  --color-trait: #d6dde7;
+  --color-encre: #1a2735;
+  --color-gris: #55647a;
+  --color-vert: #1a6b41;
+  --color-vert-pale: #e4f3ea;
+  --color-ambre: #85500a;
+  --color-ambre-pale: #fdf1dc;
+  --color-rouge: #a8231b;
+  --color-rouge-pale: #fce9e7;
+}
+@layer base {
+  html { background: var(--color-fond); color: var(--color-encre); font-size: 15px; }
+  body { font-family: var(--font-sans); line-height: 1.5; font-variant-numeric: tabular-nums; }
+  h1 { font-size: 1.45rem; font-weight: 600; line-height: 1.25; text-wrap: balance; }
+  h2 { font-size: 1.08rem; font-weight: 600; }
+  button, [role='tab'], select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-bleu); outline-offset: 2px; }
+  dialog::backdrop { background: rgb(18 30 48 / 45%); }
+}
+@layer components {
+  .saisie { @apply w-full rounded border border-[#a9b6c7] bg-white px-2.5 py-1.5 text-encre disabled:bg-fond disabled:text-gris; }
+  .saisie[aria-invalid='true'] { @apply border-rouge; }
+  .bloc { @apply rounded-md border border-trait bg-white; }
+  .table { @apply w-full text-left; }
+  .table th { @apply border-b border-trait bg-fond px-3 py-2 text-[0.87rem] font-medium whitespace-nowrap text-gris; }
+  .table td { @apply border-b border-trait/70 px-3 py-2 align-top; }
+  .table tbody tr:last-child td { @apply border-b-0; }
+  .nombre { @apply text-right; }
+  .lien { @apply text-bleu underline-offset-2 hover:underline; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media print { nav, header, .sans-impression { display: none !important; } }

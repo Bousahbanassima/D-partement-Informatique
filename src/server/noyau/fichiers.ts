@@ -11,8 +11,8 @@ const cle = () => {
   if (c.length !== 32) throw new Error('CLE_FICHIERS doit contenir 64 caractères hexadécimaux.');
   return c;
 };
-const dossier = () => path.resolve(process.env.DOSSIER_FICHIERS || '.donnees/fichiers');
-const chemin = (id: string) => path.join(dossier(), id.slice(0, 2), id);
+const dossier = () => path.resolve(/*turbopackIgnore: true*/ process.env.DOSSIER_FICHIERS || '.donnees/fichiers');
+const chemin = (id: string) => path.join(/*turbopackIgnore: true*/ dossier(), id.slice(0, 2), id);
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -43,8 +43,8 @@ export async function enregistrerOctets(tx: Tx, octets: Buffer, nom: string, con
   const iv = randomBytes(12);
   const chiffre = createCipheriv('aes-256-gcm', cle(), iv).setAAD(Buffer.from(f.id));
   const corps = Buffer.concat([chiffre.update(octets), chiffre.final()]);
-  await fs.mkdir(path.dirname(chemin(f.id)), { recursive: true });
-  await fs.writeFile(chemin(f.id), Buffer.concat([iv, chiffre.getAuthTag(), corps]), { flag: 'wx' });
+  await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(chemin(f.id)), { recursive: true });
+  await fs.writeFile(/*turbopackIgnore: true*/ chemin(f.id), Buffer.concat([iv, chiffre.getAuthTag(), corps]), { flag: 'wx' });
   return f;
 }
 export async function enregistrerFichier(tx: Tx, f: unknown, contexte: string, par: number, autorises = PIECES) {
@@ -55,7 +55,7 @@ export async function enregistrerFichier(tx: Tx, f: unknown, contexte: string, p
 export async function lireFichier(tx: Tx, id: string) {
   const [f] = await tx.select().from(s.fichiers).where(eq(s.fichiers.id, id));
   exiger(f, 'Fichier');
-  const brut = await fs.readFile(chemin(id));
+  const brut = await fs.readFile(/*turbopackIgnore: true*/ chemin(id));
   const d = createDecipheriv('aes-256-gcm', cle(), brut.subarray(0, 12)).setAAD(Buffer.from(id)).setAuthTag(brut.subarray(12, 28));
   return { ...f, octets: Buffer.concat([d.update(brut.subarray(28)), d.final()]) };
 }

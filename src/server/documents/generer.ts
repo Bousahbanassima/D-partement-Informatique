@@ -217,10 +217,10 @@ const sofficePresent = () => process.env.SOFFICE_CHEMIN || (process.platform ===
 export const pdfDisponible = () => !!process.env.SOFFICE_CHEMIN;
 export async function versPdf(docx: Buffer): Promise<Buffer> {
   if (!pdfDisponible()) throw new ErreurMetier(501, 'La conversion en PDF demande LibreOffice (variable SOFFICE_CHEMIN). Téléchargez le document Word.');
-  const d = await fs.mkdtemp(path.join(os.tmpdir(), 'infodept-'));
+  const d = await fs.mkdtemp(path.join(/*turbopackIgnore: true*/ os.tmpdir(), 'infodept-'));
   try {
-    await fs.writeFile(path.join(d, 'x.docx'), docx);
-    await promisify(execFile)(sofficePresent(), ['--headless', `-env:UserInstallation=file:///${d.replace(/\\/g, '/').replace(/^\//, '')}/profil`, '--convert-to', 'pdf', '--outdir', d, path.join(d, 'x.docx')], { timeout: 60_000 });
-    return await fs.readFile(path.join(d, 'x.pdf'));
+    await fs.writeFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ d, 'x.docx'), docx);
+    await promisify(execFile)(sofficePresent(), ['--headless', `-env:UserInstallation=file:///${d.replace(/\\/g, '/').replace(/^\//, '')}/profil`, '--convert-to', 'pdf', '--outdir', d, path.join(/*turbopackIgnore: true*/ d, 'x.docx')], { timeout: 60_000 });
+    return await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ d, 'x.pdf'));
   } finally { await fs.rm(d, { recursive: true, force: true }); }
 }

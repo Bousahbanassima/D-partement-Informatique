@@ -25,7 +25,7 @@ route('get', '/portail', { perm: 'portail.synchroniser', resume: 'État de la li
 route('post', '/portail/synchroniser', { perm: 'portail.synchroniser', resume: 'Importer les nouvelles demandes et les justificatifs du portail étudiant' }, async ({ tx, u, audit }) => {
   const dossier = process.env.PORTAIL_DONNEES;
   if (!dossier) throw conflit('La liaison n’est pas configurée : renseignez PORTAIL_DONNEES sur le serveur.');
-  const base = path.join(dossier, 'portail.db');
+  const base = path.join(/*turbopackIgnore: true*/ dossier, 'portail.db');
   await fs.access(base).catch(() => { throw conflit('La base du portail est introuvable à l’emplacement configuré.'); });
   const { DatabaseSync } = await import('node:sqlite');
   const p = new DatabaseSync(base, { readOnly: true });
@@ -51,7 +51,7 @@ route('post', '/portail/synchroniser', { perm: 'portail.synchroniser', resume: '
       let fichierId: string | null = null;
       if (d.fichier) {
         // Seul le nom de base est utilisé : la lecture reste confinée au dossier des pièces du portail.
-        const octets = await fs.readFile(path.join(dossier, 'uploads', path.basename(String(d.fichier)))).catch(() => null);
+        const octets = await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dossier, 'uploads', path.basename(String(d.fichier)))).catch(() => null);
         if (octets && octets.length <= TAILLE_MAX && PIECES.includes(typeReel(octets) ?? '')) fichierId = (await enregistrerOctets(tx, octets, String(d.fichier_nom ?? 'justificatif'), 'justificatif', u.id)).id;
         else bilan.piecesIllisibles++;
       }
