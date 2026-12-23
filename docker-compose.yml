@@ -1,0 +1,37 @@
+# Les valeurs viennent du fichier .env (voir .env.example). Aucun secret n'est écrit ici.
+services:
+  base:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: infodept
+      POSTGRES_DB: infodept
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Renseignez POSTGRES_PASSWORD dans .env}
+    volumes: [base:/var/lib/postgresql/data]
+    healthcheck: { test: [CMD-SHELL, pg_isready -U infodept], interval: 5s, timeout: 3s, retries: 20 }
+  application:
+    build:
+      context: .
+      args:
+        URL_PUBLIQUE: ${URL_PUBLIQUE:?Renseignez URL_PUBLIQUE dans .env}
+        AVEC_PDF: ${AVEC_PDF:-0}
+    restart: unless-stopped
+    depends_on: { base: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://infodept:${POSTGRES_PASSWORD}@base:5432/infodept
+      CLE_FICHIERS: ${CLE_FICHIERS:?Renseignez CLE_FICHIERS dans .env}
+      URL_PUBLIQUE: ${URL_PUBLIQUE}
+      PROXY_DE_CONFIANCE: ${PROXY_DE_CONFIANCE:-false}
+      SMTP_HOTE: ${SMTP_HOTE:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_UTILISATEUR: ${SMTP_UTILISATEUR:-}
+      SMTP_MOT_DE_PASSE: ${SMTP_MOT_DE_PASSE:-}
+      SMTP_EXPEDITEUR: ${SMTP_EXPEDITEUR:-}
+      SOFFICE_CHEMIN: ${SOFFICE_DOCKER:-}
+    volumes: [fichiers:/donnees/fichiers, sauvegardes:/donnees/sauvegardes]
+    # Accessible depuis le serveur seulement : le proxy HTTPS est le seul point d'entrée public.
+    ports: ["127.0.0.1:3100:3100"]
+volumes:
+  base:
+  fichiers:
+  sauvegardes:
