@@ -21,7 +21,7 @@ Dernière exécution, 23 décembre 2026 (Windows 11, Node.js 24, PostgreSQL 18) 
 Sur la version compilée, avec Edge :
 
 - parcours complets par les vrais formulaires : appel et correction, justificatif, emploi du temps, discipline, examen, secrétariat, comptes, PFE ;
-- ouverture de toutes les pages accessibles pour chaque rôle en 1366 pixels, sauf l'enseignant, et en 390 pixels pour l'étudiant et l'enseignant : aucune erreur de script ni débordement relevé ;
+- ouverture de toutes les pages accessibles pour chaque rôle en 1366 pixels, et en 390 pixels pour l'étudiant et l'enseignant : aucune erreur de script ni débordement relevé ;
 - 15 des 17 documents générés ouverts dans Word, avec le même nombre de pages que les modèles.
 
 ## Ce qui n'a pas été essayé
