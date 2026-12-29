@@ -11,6 +11,7 @@
     "dev": "next dev -p 3100",
     "build": "next build",
     "start": "next start -p 3100",
+    "partager": "node scripts/partager.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:local": "node scripts/pg-local.mjs start",

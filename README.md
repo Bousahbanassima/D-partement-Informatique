@@ -26,6 +26,7 @@ L'application répond sur <http://localhost:3100>. Les identifiants de test sont
 |---|---|
 | `npm test` | Tests automatisés (instance PostgreSQL locale démarrée) |
 | `npm run typecheck` | Contrôle des types |
+| `npm run partager` | Ouvre l'application compilée aux ordinateurs du réseau local, pour un essai (données fictives) |
 | `npm run db:migrate` | Applique les migrations et met à jour rôles, permissions et paramètres |
 | `npm run db:seed -- --reinitialiser` | Vide la base locale puis recrée les données fictives |
 | `npm run db:admin -- courriel "Nom" "Prénom"` | Crée le premier administrateur |
